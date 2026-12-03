@@ -4,6 +4,22 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] 2026-12-03
+
+### Added
+* Installable package with `lora-*` console commands for every pipeline step
+* `eval` optional dependency group for the benchmark harness
+* Pipeline overview figure in the README
+* Security policy (`SECURITY.md`)
+
+### Changed
+* CI runs unit tests on Python 3.10, 3.11 and 3.12, caches pip, cancels
+  superseded runs and checks that the package builds
+
+### Fixed
+* Three quick start commands had a literal backslash n instead of a line
+  continuation and failed when pasted into a shell
+
 ## [0.6.0] 2026-12-03
 
 ### Added

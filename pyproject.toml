@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "llm-finetuning-lora"
-version = "0.6.0"
+version = "0.7.0"
 description = "LLM fine-tuning pipeline with LoRA/QLoRA (Hugging Face PEFT + TRL)"
 requires-python = ">=3.10"
 license = "MIT"
