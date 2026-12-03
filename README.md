@@ -16,7 +16,7 @@
 ![TRL](https://img.shields.io/badge/TRL-SFTTrainer-FF6F00?style=for-the-badge)
 
 ![CI](https://github.com/gabrielcampeao/llm-finetuning-lora/actions/workflows/ci.yml/badge.svg)
-![Tests](https://img.shields.io/badge/tests-143%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-144%20passing-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-90%25-brightgreen)
 ![Ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -200,7 +200,7 @@ llm-finetuning-lora/
 │   ├── benchmark.py           # forgetting check with lm-evaluation-harness
 │   ├── metrics.py             # exact match and token F1
 │   └── quality.py             # size, duplicate and leakage checks
-└── tests/                     # 143 tests: unit, property based, CLI, end to end
+└── tests/                     # 144 tests: unit, property based, CLI, end to end
 ```
 
 ## Features
@@ -230,7 +230,7 @@ make test-all     # everything, including end to end training (about a minute)
 
 | Test layer | Count | What it proves |
 |---|---|---|
-| Unit and edge case | 106 | Each function handles normal and messy input |
+| Unit and edge case | 107 | Each function handles normal and messy input |
 | Property based (Hypothesis) | 7 | Rules that must hold for *any* input, checked on hundreds of random cases |
 | Command line | 9 | The CLIs behave as a user would run them, exit codes included |
 | End to end | 21 | SFT, DPO, stacked adapters, merging, generation, evaluation, benchmarks, chat data and early stopping with a real (tiny) model, plus every open preset checked against the real architecture |

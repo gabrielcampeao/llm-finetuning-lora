@@ -14,7 +14,7 @@ All notable changes to this project are listed here. The format follows
 * `pref_eval.py`: raw, per token and implicit reward preference accuracy
 * Stacked adapter loading (`stack.json`) in inference and evaluation
 * Colab notebook for QLoRA and DPO on a free GPU, validated by tests
-* Study guide section on DPO, 143 tests
+* Study guide section on DPO, 144 tests
 
 ### Fixed
 * The raw log probability preference metric favored short answers and hid DPO's

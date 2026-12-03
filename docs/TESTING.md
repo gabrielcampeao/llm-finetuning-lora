@@ -20,7 +20,7 @@ The project went through four layers of testing, from cheapest to most realistic
 
 Final numbers on 2026-12-03:
 
-* **143 tests**, all passing, plus `mypy` with no type errors
+* **144 tests**, all passing, plus `mypy` with no type errors
 * **90 % line coverage** of `src/finetune`
 * Real run: validation loss went from **3.85 to 3.55**, and on the held out test set
   exact match rose from **0.17 to 0.50** and token F1 from **0.26 to 0.61**
