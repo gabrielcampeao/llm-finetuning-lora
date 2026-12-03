@@ -147,6 +147,27 @@ To use another model, pick a preset: `python -m finetune.models` lists them, and
 `configs/` has a ready file for each (Qwen3.5, Qwen3, SmolLM3, Phi-4 mini, Gemma 4).
 The QLoRA configs need an NVIDIA GPU on Linux, Colab or WSL2.
 
+### Installed commands
+
+Installing the package puts every step on your PATH, so `PYTHONPATH` is no longer needed:
+
+```bash
+pip install -e .            # add ".[eval]" for the benchmark extra
+lora-data data/support_sample.jsonl --test data/support_test.jsonl
+lora-train --config configs/smollm-cpu.yaml
+```
+
+| Command | Module |
+|---|---|
+| `lora-data` | `finetune.data` |
+| `lora-train` | `finetune.train` |
+| `lora-dpo` | `finetune.train_dpo` |
+| `lora-infer` | `finetune.infer` |
+| `lora-eval` | `finetune.evaluate` |
+| `lora-pref-eval` | `finetune.pref_eval` |
+| `lora-benchmark` | `finetune.benchmark` |
+| `lora-models` | `finetune.models` |
+
 ## The example: a customer support assistant
 
 An online store wants a model that answers in its own tone and follows its own

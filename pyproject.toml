@@ -1,9 +1,49 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "llm-finetuning-lora"
 version = "0.6.0"
 description = "LLM fine-tuning pipeline with LoRA/QLoRA (Hugging Face PEFT + TRL)"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+readme = "README.md"
+authors = [{ name = "Gabriel Campeao" }]
+keywords = ["llm", "fine-tuning", "lora", "qlora", "dpo", "peft", "trl"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "torch>=2.4,<3",
+    "transformers>=5.0,<6",
+    "datasets>=3.0,<6",
+    "peft>=0.17,<1",
+    "trl>=1.0,<2",
+    "accelerate>=1.0,<2",
+    "bitsandbytes>=0.45,<1; platform_system == 'Linux'",
+    "pyyaml>=6.0,<7",
+]
+
+[project.optional-dependencies]
+eval = ["lm_eval>=0.4.9,<0.5"]
+
+[project.scripts]
+lora-data = "finetune.data:main"
+lora-train = "finetune.train:main"
+lora-dpo = "finetune.train_dpo:main"
+lora-infer = "finetune.infer:main"
+lora-eval = "finetune.evaluate:main"
+lora-pref-eval = "finetune.pref_eval:main"
+lora-benchmark = "finetune.benchmark:main"
+lora-models = "finetune.models:main"
+
+[project.urls]
+Repository = "https://github.com/gabrielcampeao/llm-finetuning-lora"
+
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

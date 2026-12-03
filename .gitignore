@@ -12,3 +12,6 @@ wandb/
 .hypothesis/
 .mypy_cache/
 .coverage
+*.egg-info/
+dist/
+build/
