@@ -23,8 +23,12 @@ BLUE, ORANGE = "#257de0", "#f47230"
 def rounded(ax, x, y, w, h, color, r=0.06):
     ax.add_patch(
         FancyBboxPatch(
-            (x, y), w, h, boxstyle=f"round,pad=0,rounding_size={r}",
-            facecolor=color, edgecolor="none",
+            (x, y),
+            w,
+            h,
+            boxstyle=f"round,pad=0,rounding_size={r}",
+            facecolor=color,
+            edgecolor="none",
         )
     )
 
@@ -52,8 +56,9 @@ def draw(out: Path) -> None:
 
     ax.text(3.65, 1.02, "LoRA", fontsize=34, fontweight="bold", color=INK, va="center")
     ax.text(5.14, 1.02, "Tune", fontsize=34, fontweight="bold", color=BLUE, va="center")
-    ax.text(3.68, 0.45, "Parameter efficient LLM fine tuning", fontsize=12, color=MUTED,
-            va="center")
+    ax.text(
+        3.68, 0.45, "Parameter efficient LLM fine tuning", fontsize=12, color=MUTED, va="center"
+    )
 
     for ext in ("svg", "png"):
         fig.savefig(out / f"logo.{ext}", transparent=True)
