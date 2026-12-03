@@ -128,11 +128,14 @@ python -m finetune.evaluate --base HuggingFaceTB/SmolLM2-135M \
 
 # 5. Check the model didn't forget general skills (optional extra)
 pip install -r requirements-eval.txt
-python -m finetune.benchmark --base HuggingFaceTB/SmolLM2-135M \n  --adapter outputs/smollm-support-lora --tasks arc_easy,piqa --limit 100
+python -m finetune.benchmark --base HuggingFaceTB/SmolLM2-135M \
+  --adapter outputs/smollm-support-lora --tasks arc_easy,piqa --limit 100
 
 # 6. Stage 2: DPO preference tuning on top of the SFT adapter
 python -m finetune.train_dpo --config configs/smollm-dpo.yaml
-python -m finetune.pref_eval --base HuggingFaceTB/SmolLM2-135M \n  --adapter outputs/smollm-support-lora --adapter outputs/smollm-support-dpo \n  --data data/support_preferences_test.jsonl
+python -m finetune.pref_eval --base HuggingFaceTB/SmolLM2-135M \
+  --adapter outputs/smollm-support-lora --adapter outputs/smollm-support-dpo \
+  --data data/support_preferences_test.jsonl
 
 # 7. Redraw the charts from your own run
 pip install -r requirements-dev.txt
