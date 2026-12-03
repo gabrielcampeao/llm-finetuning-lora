@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from finetune.config import load_config
@@ -32,7 +34,10 @@ def test_negative_early_stopping_rejected(tmp_path):
         load_config(_cfg(tmp_path, "training:\n  early_stopping_patience: -1\n"))
 
 
-@pytest.mark.parametrize("path", ["configs/tinyllama-lora.yaml", "configs/smollm-cpu.yaml"])
+SHIPPED_CONFIGS = sorted(str(p) for p in Path("configs").glob("*.yaml"))
+
+
+@pytest.mark.parametrize("path", SHIPPED_CONFIGS)
 def test_every_shipped_config_is_valid(path):
     load_config(path)
 

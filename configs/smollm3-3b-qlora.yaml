@@ -1,0 +1,8 @@
+# SmolLM3 3B (Apache 2.0), fully open model. QLoRA: Linux + NVIDIA GPU, about 6 GB.
+preset: smollm3-3b
+dataset_path: data/support_sample.jsonl
+output_dir: outputs/smollm3-3b-support-qlora
+use_4bit: true
+max_seq_length: 1024
+lora: {r: 16, alpha: 32, dropout: 0.05}
+training: {epochs: 3, batch_size: 4, gradient_accumulation_steps: 4, learning_rate: 2.0e-4}

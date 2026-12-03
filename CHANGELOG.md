@@ -4,6 +4,23 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] 2026-12-03
+
+### Added
+* Presets for 9 current open models (`finetune/models.py`, `docs/MODELS.md`): Qwen3.5,
+  Qwen3, SmolLM3, Phi-4 mini, Gemma 4, Llama 3.2, Mistral, SmolLM2, each checked
+  against the real architecture
+* Configs for Qwen3.5 0.8B, Qwen3 0.6B, SmolLM3 3B, Phi-4 mini and Gemma 4 E2B
+* Forgetting check with EleutherAI lm-evaluation-harness (`finetune/benchmark.py`)
+* Real training run and evaluation of Qwen3.5 0.8B
+* New logo (light and dark), `docs/HARNESSES.md`, 116 tests
+
+### Fixed
+* Generation ignored the tokenizer's end token on models without a generation
+  config (Qwen3.5), so answers ran on
+* Classic target modules silently trained only 6 of 24 attention layers on Qwen3.5;
+  training now stops when a target layer doesn't exist
+
 ## [0.4.0] 2026-12-03
 
 ### Added

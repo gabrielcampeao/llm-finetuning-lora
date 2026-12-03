@@ -19,7 +19,9 @@ class LoraSettings:
     r: int = 16
     alpha: int = 32
     dropout: float = 0.05
-    target_modules: list[str] = field(default_factory=lambda: ["q_proj", "v_proj"])
+    # None = take them from the preset (or q_proj/v_proj without a preset).
+    # A list of layer names, "all-linear", or a regex string, as PEFT accepts.
+    target_modules: list[str] | str | None = None
 
 
 @dataclass
@@ -36,9 +38,10 @@ class TrainingSettings:
 
 @dataclass
 class Config:
-    model_name: str
     dataset_path: str
     output_dir: str
+    model_name: str = ""  # Hugging Face id; optional when a preset is given
+    preset: str = ""  # name from finetune.models.PRESETS (python -m finetune.models)
     use_4bit: bool = False
     max_seq_length: int = 512
     val_split: float = 0.1
@@ -46,7 +49,27 @@ class Config:
     lora: LoraSettings = field(default_factory=LoraSettings)
     training: TrainingSettings = field(default_factory=TrainingSettings)
 
+    def resolve_preset(self) -> None:
+        """Fill model_name and target_modules from the preset when not set explicitly."""
+        if self.preset:
+            from finetune.models import get_preset
+
+            p = get_preset(self.preset)
+            self.model_name = self.model_name or p.hub_id
+            if self.lora.target_modules is None:
+                self.lora.target_modules = p.target_modules
+        if self.lora.target_modules is None:
+            self.lora.target_modules = ["q_proj", "v_proj"]
+
     def validate(self) -> None:
+        if not self.model_name:
+            raise ValueError("Set model_name or preset (see: python -m finetune.models).")
+        targets = self.lora.target_modules
+        if not targets or not (
+            isinstance(targets, str)
+            or (isinstance(targets, list) and all(isinstance(t, str) for t in targets))
+        ):
+            raise ValueError("lora.target_modules must be a non empty list or a string.")
         if not 0.0 <= self.val_split < 1.0:
             raise ValueError("val_split must be in [0, 1).")
         if self.lora.r <= 0 or self.lora.alpha <= 0:
@@ -102,5 +125,6 @@ def load_config(path: str | Path) -> Config:
     _coerce(cfg, "")
     _coerce(cfg.lora, "lora.")
     _coerce(cfg.training, "training.")
+    cfg.resolve_preset()
     cfg.validate()
     return cfg

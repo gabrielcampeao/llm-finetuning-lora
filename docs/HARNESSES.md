@@ -1,0 +1,74 @@
+# Harnesses: Evaluation and Training Frameworks
+
+"Harness" usually means the tooling wrapped around a model: something that runs it
+in a controlled way and measures it. This page covers the evaluation harness this
+project uses, and how its own training loop compares with the popular fine tuning
+frameworks.
+
+## Evaluation harness: EleutherAI lm-evaluation-harness
+
+### Why a second kind of evaluation
+
+`finetune.evaluate` answers one question: **did the model learn my task?** It does not
+tell you whether fine tuning damaged everything else the model knew. That damage has
+a name, **catastrophic forgetting**, and it is the classic risk of fine tuning.
+
+`finetune.benchmark` checks for it. It runs public benchmarks on the base model and on
+base plus adapter, and compares them. It uses
+[lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness), the open
+source tool from EleutherAI behind the Hugging Face Open LLM Leaderboard. It loads LoRA
+adapters directly through its `peft=` argument, so no merge step is needed.
+
+```bash
+pip install -r requirements-eval.txt
+python -m finetune.benchmark --base Qwen/Qwen3.5-0.8B \
+  --adapter outputs/qwen3.5-0.8b-support-lora \
+  --tasks arc_easy,piqa --limit 100 --save docs/benchmark_qwen3.5.json
+```
+
+The default tasks are small and quick:
+
+| Task | What it tests |
+|---|---|
+| `arc_easy` | Grade school science questions, multiple choice |
+| `piqa` | Physical common sense ("how do you open a jar?"), two choices |
+
+Any task name lm-eval knows can be passed with `--tasks`.
+
+### Reading the result honestly
+
+A benchmark score is an estimate, with a standard error. With 100 questions the error
+is about 5 points, so a 2 point drop means nothing. `benchmark.py` labels a change as
+`better` or `worse` only when it is larger than **two standard errors**. Anything
+smaller is reported as `same`. That way a lucky or unlucky sample doesn't get
+mistaken for a real effect.
+
+Result for this repository's Qwen3.5 adapter (100 questions per task):
+
+![Forgetting check](images/benchmark_forgetting.png)
+
+ARC Easy went from 0.63 to 0.72 and PIQA from 0.73 to 0.71. Both are within two
+standard errors, so the verdict is **no measurable forgetting**. Details are in the
+[testing report](TESTING.md#forgetting-check).
+
+## Training frameworks: how this project compares
+
+This project builds its training loop directly on Hugging Face **TRL**, **PEFT** and
+**transformers**, the same libraries most higher level frameworks are built on. That
+keeps every step visible, which is the point of a study project. In production, teams
+often reach for one of these instead:
+
+| Framework | What it adds | Pick it when |
+|---|---|---|
+| [TRL](https://github.com/huggingface/trl) (used here) | `SFTTrainer`, DPO, GRPO and other trainers on top of transformers | You want full control and readable code |
+| [Unsloth](https://github.com/unslothai/unsloth) | Hand written GPU kernels for faster LoRA and QLoRA training with less memory | Training speed on a single GPU matters |
+| [Axolotl](https://github.com/axolotl-ai-cloud/axolotl) | One YAML file drives the whole run, with many dataset formats and multi GPU support | You run many experiments and want config, not code |
+| [LLaMA-Factory](https://github.com/hiyouga/LLaMA-Factory) | Web interface and wide model coverage | You prefer a UI over scripts |
+
+What carries over from this project to any of them:
+
+* **Data checks** (`python -m finetune.data`) work on any JSONL, whatever trains on it.
+* **Target module presets.** Each framework has its own defaults, and the architecture
+  quirks in [MODELS.md](MODELS.md) apply everywhere.
+* **Evaluation.** Held out testing and the forgetting check don't depend on how the
+  adapter was trained. Any PEFT adapter works with `evaluate` and `benchmark`.

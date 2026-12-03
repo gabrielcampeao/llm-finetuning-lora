@@ -1,0 +1,9 @@
+# Phi-4 mini (MIT). Fused qkv_proj / gate_up_proj layers: the preset handles them.
+# QLoRA: Linux + NVIDIA GPU, about 7 GB.
+preset: phi4-mini
+dataset_path: data/support_sample.jsonl
+output_dir: outputs/phi4-mini-support-qlora
+use_4bit: true
+max_seq_length: 1024
+lora: {r: 16, alpha: 32, dropout: 0.05}
+training: {epochs: 3, batch_size: 4, gradient_accumulation_steps: 4, learning_rate: 2.0e-4}

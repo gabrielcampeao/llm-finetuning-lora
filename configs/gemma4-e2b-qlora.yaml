@@ -1,0 +1,9 @@
+# Gemma 4 E2B (Apache 2.0). Multimodal checkpoint: the preset regex trains only the
+# language model. QLoRA: Linux + NVIDIA GPU, about 8 GB.
+preset: gemma4-e2b
+dataset_path: data/support_sample.jsonl
+output_dir: outputs/gemma4-e2b-support-qlora
+use_4bit: true
+max_seq_length: 1024
+lora: {r: 16, alpha: 32, dropout: 0.05}
+training: {epochs: 3, batch_size: 4, gradient_accumulation_steps: 4, learning_rate: 1.0e-4}

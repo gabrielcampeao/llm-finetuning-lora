@@ -12,6 +12,8 @@ import pytest
 pytest.importorskip("torch")
 pytest.importorskip("trl")
 
+from finetune.models import PRESETS  # noqa: E402
+
 pytestmark = pytest.mark.integration
 
 TINY_MODEL = "hf-internal-testing/tiny-random-LlamaForCausalLM"
@@ -136,3 +138,34 @@ def test_early_stopping_ends_before_max_epochs(tmp_path_factory):
     history = json.loads((out / "log_history.json").read_text(encoding="utf-8"))
     last_epoch = max(h["epoch"] for h in history if "epoch" in h)
     assert last_epoch < 30
+
+
+OPEN_PRESETS = sorted(n for n, p in PRESETS.items() if not p.gated)
+
+
+@pytest.mark.parametrize("preset", OPEN_PRESETS)
+def test_preset_targets_exist_in_real_architecture(preset):
+    """Build each model from its Hub config on the meta device (no weights downloaded)
+    and check every preset target matches a real layer."""
+    import torch
+    from accelerate import init_empty_weights
+    from transformers import AutoConfig, AutoModelForCausalLM
+
+    from finetune.models import get_preset, missing_target_modules
+
+    p = get_preset(preset)
+    with init_empty_weights():
+        model = AutoModelForCausalLM.from_config(AutoConfig.from_pretrained(p.hub_id))
+    names = [n for n, m in model.named_modules() if isinstance(m, torch.nn.Linear)]
+    assert missing_target_modules(names, p.target_modules) == []
+
+
+def test_benchmark_runs_end_to_end(trained_adapter):
+    pytest.importorskip("lm_eval")
+    from finetune.benchmark import compare, run_harness
+
+    args = f"pretrained={TINY_MODEL},dtype=float32"
+    base = run_harness(args, ["arc_easy"], limit=4, batch_size=4)
+    tuned = run_harness(f"{args},peft={trained_adapter}", ["arc_easy"], limit=4, batch_size=4)
+    (row,) = compare(base, tuned)
+    assert 0.0 <= row.base <= 1.0 and 0.0 <= row.tuned <= 1.0

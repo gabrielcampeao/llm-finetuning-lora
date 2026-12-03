@@ -1,0 +1,20 @@
+# Qwen3.5 0.8B (Apache 2.0). Hybrid attention: the preset targets both layer types.
+# Runs on CPU (slow) or any GPU. Without 4 bit it needs about 6 GB on a GPU.
+preset: qwen3.5-0.8b
+dataset_path: data/support_sample.jsonl
+output_dir: outputs/qwen3.5-0.8b-support-lora
+use_4bit: false
+max_seq_length: 512
+val_split: 0.1
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+training:
+  epochs: 3
+  batch_size: 4
+  gradient_accumulation_steps: 2
+  learning_rate: 2.0e-4
+  warmup_ratio: 0.03
+  logging_steps: 1
+  early_stopping_patience: 2

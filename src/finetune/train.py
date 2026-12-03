@@ -13,6 +13,7 @@ from pathlib import Path
 
 from finetune.config import TrainingSettings, load_config
 from finetune.data import build_prompt, load_jsonl, to_prompt_completion
+from finetune.models import missing_target_modules
 
 MIN_RECORDS_FOR_EVAL = 10  # below this, a validation split is too noisy to be useful
 
@@ -114,6 +115,18 @@ def main() -> None:
     if cfg.use_4bit:
         model = prepare_model_for_kbit_training(model)
 
+    # Fail fast with the real layer names instead of a deep PEFT error, or worse,
+    # a run that silently trains fewer layers than intended.
+    module_names = [n for n, _ in model.named_modules()]
+    targets = cfg.lora.target_modules or ["q_proj", "v_proj"]  # set by resolve_preset()
+    missing = missing_target_modules(module_names, targets)
+    if missing:
+        available = sorted({n.rsplit(".", 1)[-1] for n in module_names if "proj" in n})
+        raise SystemExit(
+            f"lora.target_modules {missing} not found in {cfg.model_name}. "
+            f"Layers available: {available}. Tip: use a preset (python -m finetune.models)."
+        )
+
     # Prompt/completion format: TRL masks the prompt so the loss only counts answer tokens,
     # and appends EOS to each completion so the model learns where to stop.
     ds = Dataset.from_list([to_prompt_completion(r) for r in records])
@@ -126,7 +139,7 @@ def main() -> None:
         r=cfg.lora.r,
         lora_alpha=cfg.lora.alpha,
         lora_dropout=cfg.lora.dropout,
-        target_modules=cfg.lora.target_modules,
+        target_modules=targets,
         bias="none",
         task_type="CAUSAL_LM",
     )

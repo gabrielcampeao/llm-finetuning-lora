@@ -38,7 +38,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt -r requirements-eval.txt
       - run: pytest -q -m integration
         env:
           HF_HUB_DISABLE_TELEMETRY: "1"

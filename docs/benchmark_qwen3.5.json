@@ -1,0 +1,20 @@
+[
+  {
+    "task": "arc_easy",
+    "metric": "acc_norm",
+    "base": 0.63,
+    "tuned": 0.72,
+    "stderr": 0.048523658709390974,
+    "delta": 0.08999999999999997,
+    "verdict": "same"
+  },
+  {
+    "task": "piqa",
+    "metric": "acc_norm",
+    "base": 0.73,
+    "tuned": 0.71,
+    "stderr": 0.045604802157206865,
+    "delta": -0.020000000000000018,
+    "verdict": "same"
+  }
+]

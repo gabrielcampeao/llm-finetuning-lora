@@ -211,6 +211,67 @@ def loss_masking(out: Path) -> None:
     plt.close(fig)
 
 
+def model_comparison(files: dict[str, Path], out: Path) -> None:
+    """Token F1 before and after fine tuning, one pair of bars per model."""
+    names = list(files)
+    res = {n: json.loads(f.read_text(encoding="utf-8")) for n, f in files.items()}
+    fig, ax = plt.subplots(figsize=(7, 4.2))
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    width = 0.36
+    for i, (key, label, color) in enumerate(
+        (("base", "Base model", BLUE), ("fine-tuned", "Fine tuned", ORANGE))
+    ):
+        xs = [j + (i - 0.5) * (width + 0.02) for j in range(len(names))]
+        vals = [res[n][key]["token_f1"] for n in names]
+        bars = ax.bar(xs, vals, width, color=color, label=label)
+        for b, v in zip(bars, vals, strict=True):
+            ax.text(b.get_x() + b.get_width() / 2, v + 0.02, f"{v:.2f}", ha="center", color=INK)
+    ax.set_xticks(range(len(names)), names)
+    ax.set_ylim(0, 1)
+    ax.set_ylabel("Token F1 on held out questions")
+    ax.set_title("Same data, two models", loc="left", fontsize=13, fontweight="bold")
+    ax.legend(frameon=False, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(out / "model_comparison.png")
+    plt.close(fig)
+
+
+def benchmark_chart(path: Path, out: Path) -> None:
+    """General benchmarks before and after fine tuning, with 2 standard error bars."""
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    fig, ax = plt.subplots(figsize=(7, 4.2))
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    width = 0.36
+    for i, (key, label, color) in enumerate(
+        (("base", "Base model", BLUE), ("tuned", "Fine tuned", ORANGE))
+    ):
+        xs = [j + (i - 0.5) * (width + 0.02) for j in range(len(rows))]
+        vals = [r[key] for r in rows]
+        errs = [2 * r["stderr"] for r in rows]
+        bars = ax.bar(
+            xs,
+            vals,
+            width,
+            color=color,
+            label=label,
+            yerr=errs,
+            error_kw={"ecolor": MUTED, "capsize": 4, "linewidth": 1},
+        )
+        for b, v, e in zip(bars, vals, errs, strict=True):
+            ax.text(b.get_x() + b.get_width() / 2, v + e + 0.02, f"{v:.2f}", ha="center", color=INK)
+    labels = [r["task"] + "\n(" + r["verdict"] + ")" for r in rows]
+    ax.set_xticks(range(len(rows)), labels)
+    ax.set_ylim(0, 1)
+    ax.set_ylabel("Accuracy (error bars: 2 standard errors)")
+    ax.set_title("Forgetting check: general benchmarks", loc="left", fontsize=13, fontweight="bold")
+    ax.legend(frameon=False, loc="upper left", ncol=2)
+    fig.tight_layout()
+    fig.savefig(out / "benchmark_forgetting.png")
+    plt.close(fig)
+
+
 def main() -> None:
     history, results, out = (Path(a) for a in sys.argv[1:4])
     out.mkdir(parents=True, exist_ok=True)
@@ -218,6 +279,12 @@ def main() -> None:
     eval_comparison(results, out)
     lora_diagram(out)
     loss_masking(out)
+    qwen = results.parent / "eval_results_qwen3.5.json"
+    if qwen.exists():
+        model_comparison({"SmolLM2 135M": results, "Qwen3.5 0.8B": qwen}, out)
+    bench = results.parent / "benchmark_qwen3.5.json"
+    if bench.exists():
+        benchmark_chart(bench, out)
     print(f"Figures written to {out}")
 
 

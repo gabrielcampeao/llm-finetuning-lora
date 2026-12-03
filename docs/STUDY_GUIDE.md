@@ -190,7 +190,9 @@ enough to promise a number. A real project needs hundreds of test examples.
 The full reasoning behind each choice is in [`DESIGN.md`](DESIGN.md), and every bug
 found during testing is explained in [`TESTING.md`](TESTING.md). Both are worth reading
 as case studies. To see how the same ideas look at OpenAI and Anthropic, read
-[`INDUSTRY.md`](INDUSTRY.md). Most of the bugs are the kind that show up in real ML projects.
+[`INDUSTRY.md`](INDUSTRY.md). To learn why different models need different LoRA
+layers, read [`MODELS.md`](MODELS.md), and for catastrophic forgetting read
+[`HARNESSES.md`](HARNESSES.md). Most of the bugs are the kind that show up in real ML projects.
 
 ## Glossary
 

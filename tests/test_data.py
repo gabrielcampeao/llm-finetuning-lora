@@ -74,3 +74,18 @@ def test_clean_generation_keeps_plain_answer():
 def test_to_prompt_completion_has_no_eos():
     row = to_prompt_completion({"instruction": "A", "input": "", "output": "B"})
     assert row == {"prompt": "### Instruction:\nA\n\n### Response:\n", "completion": "B"}
+
+
+def test_stop_ids_include_tokenizer_eos_qwen35_case():
+    # Qwen3.5: training ends answers with <|im_end|> (248046) but the model config
+    # only stops on another id. Both must stop generation.
+    from finetune.infer import stop_token_ids
+
+    assert stop_token_ids(248046, 248044) == [248046, 248044]
+
+
+def test_stop_ids_merge_lists_without_duplicates():
+    from finetune.infer import stop_token_ids
+
+    assert stop_token_ids(151645, [151645, 151643]) == [151645, 151643]
+    assert stop_token_ids(0, None) == [0]

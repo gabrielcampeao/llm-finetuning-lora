@@ -1,0 +1,2 @@
+# Optional: public benchmark evaluation (python -m finetune.benchmark)
+lm_eval>=0.4.9,<0.5

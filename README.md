@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="docs/images/logo.svg" alt="LoRA Tune logo" width="560"/>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+  <img src="docs/images/logo.svg" alt="LoRA Tune" width="520">
+</picture>
 
 # LLM Fine Tuning with LoRA and QLoRA
 
@@ -13,8 +16,8 @@
 ![TRL](https://img.shields.io/badge/TRL-SFTTrainer-FF6F00?style=for-the-badge)
 
 ![CI](https://github.com/gabrielcampeao/llm-finetuning-lora/actions/workflows/ci.yml/badge.svg)
-![Tests](https://img.shields.io/badge/tests-82%20passing-brightgreen)
-![Coverage](https://img.shields.io/badge/coverage-92%25-brightgreen)
+![Tests](https://img.shields.io/badge/tests-116%20passing-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-90%25-brightgreen)
 ![Ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -37,14 +40,26 @@ CPU, about one minute), not from illustrations.
 On questions the model **never saw during training**, exact match went from **0.17 to
 0.50** and token F1 from **0.26 to 0.61**, while only **1.35 % of the weights** were trained.
 
+The same pipeline on the newer **Qwen3.5 0.8B** reaches **0.77 token F1** in under 3 minutes
+on CPU, with no measurable loss on general benchmarks:
+
+<table>
+<tr>
+<td><img src="docs/images/model_comparison.png" alt="Model comparison"/></td>
+<td><img src="docs/images/benchmark_forgetting.png" alt="Forgetting check"/></td>
+</tr>
+</table>
+
 ## Where to start
 
 | If you want to... | Read |
 |---|---|
 | Understand fine tuning, LoRA and QLoRA from scratch | [Study guide](docs/STUDY_GUIDE.md) |
 | Know *why* each decision was made | [Design decisions](docs/DESIGN.md) |
-| See how it was tested and the 14 bugs that were found | [Testing report](docs/TESTING.md) |
+| See how it was tested and the 16 bugs that were found | [Testing report](docs/TESTING.md) |
 | Compare this with how OpenAI and Anthropic fine tune | [Industry practice](docs/INDUSTRY.md) |
+| Pick a model (Qwen3.5, Gemma 4, Phi-4, SmolLM3, Llama, Mistral) | [Supported models](docs/MODELS.md) |
+| Check for forgetting, or compare with Unsloth and Axolotl | [Harnesses](docs/HARNESSES.md) |
 | Just run it | [Quick start](#quick-start) |
 
 ## How it works
@@ -103,14 +118,19 @@ python -m finetune.evaluate --base HuggingFaceTB/SmolLM2-135M \
   --adapter outputs/smollm-support-lora \
   --data data/support_test.jsonl --save docs/eval_results.json
 
-# 5. Redraw the charts from your own run
+# 5. Check the model didn't forget general skills (optional extra)
+pip install -r requirements-eval.txt
+python -m finetune.benchmark --base HuggingFaceTB/SmolLM2-135M \n  --adapter outputs/smollm-support-lora --tasks arc_easy,piqa --limit 100
+
+# 6. Redraw the charts from your own run
 pip install -r requirements-dev.txt
 python scripts/make_figures.py outputs/smollm-support-lora/log_history.json \
   docs/eval_results.json docs/images
 ```
 
-With an NVIDIA GPU on Linux, Colab or WSL2, use `configs/tinyllama-lora.yaml` for
-QLoRA on a 1.1B model.
+To use another model, pick a preset: `python -m finetune.models` lists them, and
+`configs/` has a ready file for each (Qwen3.5, Qwen3, SmolLM3, Phi-4 mini, Gemma 4).
+The QLoRA configs need an NVIDIA GPU on Linux, Colab or WSL2.
 
 ## The example: a customer support assistant
 
@@ -133,7 +153,12 @@ They are only used to measure the result honestly.
 llm-finetuning-lora/
 ├── configs/
 │   ├── smollm-cpu.yaml        # 135M model, trains on a laptop CPU
-│   └── tinyllama-lora.yaml    # 1.1B model, QLoRA on a GPU
+│   ├── qwen3.5-0.8b-lora.yaml # Qwen3.5, CPU or GPU
+│   ├── qwen3-0.6b-lora.yaml
+│   ├── smollm3-3b-qlora.yaml  # QLoRA configs for GPU
+│   ├── phi4-mini-qlora.yaml
+│   ├── gemma4-e2b-qlora.yaml
+│   └── tinyllama-lora.yaml
 ├── data/
 │   ├── support_sample.jsonl   # training data (32 examples)
 │   ├── support_chat_sample.jsonl  # same task in OpenAI / Bedrock chat format
@@ -143,6 +168,8 @@ llm-finetuning-lora/
 │   ├── DESIGN.md              # why every decision was made
 │   ├── TESTING.md             # test strategy and bugs found
 │   ├── INDUSTRY.md            # how OpenAI and Anthropic do it
+│   ├── MODELS.md              # supported models and their quirks
+│   ├── HARNESSES.md           # evaluation harness and training frameworks
 │   └── images/                # charts and diagrams
 ├── scripts/make_figures.py    # rebuilds the charts from a real run
 ├── src/finetune/
@@ -151,9 +178,11 @@ llm-finetuning-lora/
 │   ├── train.py               # training with LoRA / QLoRA
 │   ├── infer.py               # generation with the adapter
 │   ├── evaluate.py            # base vs fine tuned comparison
+│   ├── models.py              # presets for 9 current open models
+│   ├── benchmark.py           # forgetting check with lm-evaluation-harness
 │   ├── metrics.py             # exact match and token F1
 │   └── quality.py             # size, duplicate and leakage checks
-└── tests/                     # 82 tests: unit, property based, CLI, end to end
+└── tests/                     # 116 tests: unit, property based, CLI, end to end
 ```
 
 ## Features
@@ -167,6 +196,8 @@ llm-finetuning-lora/
 | Early stopping with a threshold | Stops on a real plateau and keeps the best checkpoint |
 | Held out evaluation with saved predictions | Honest numbers you can inspect line by line |
 | Version ranges with upper bounds | A new major library release can't silently break training |
+| Presets for 9 current open models | Correct LoRA layers for Qwen3.5's hybrid attention, Phi-4's fused layers and Gemma 4's multimodal checkpoint |
+| Forgetting check with lm-evaluation-harness | Proves the model didn't get worse at general tasks while learning yours |
 
 ## Testing
 
@@ -178,15 +209,15 @@ make test-all     # everything, including end to end training (about a minute)
 
 | Test layer | Count | What it proves |
 |---|---|---|
-| Unit and edge case | 59 | Each function handles normal and messy input |
+| Unit and edge case | 84 | Each function handles normal and messy input |
 | Property based (Hypothesis) | 7 | Rules that must hold for *any* input, checked on hundreds of random cases |
 | Command line | 7 | The CLIs behave as a user would run them, exit codes included |
-| End to end | 9 | Training, saving, merging, generation, evaluation, chat data and early stopping work with a real (tiny) model |
-| Static types (mypy) | 8 files | Type errors are caught before running anything |
+| End to end | 18 | Training, saving, merging, generation, evaluation, benchmarks, chat data and early stopping with a real (tiny) model, plus every open preset checked against the real architecture |
+| Static types (mypy) | 10 files | Type errors are caught before running anything |
 
 CI runs two jobs on every push. The first does lint, format, type and dataset checks
 plus the fast tests in seconds. The second installs PyTorch and runs the full pipeline with a tiny model.
-The [testing report](docs/TESTING.md) walks through all 14 bugs the tests found and
+The [testing report](docs/TESTING.md) walks through all 16 bugs the tests found and
 how each one was fixed.
 
 ## Roadmap

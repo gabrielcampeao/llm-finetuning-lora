@@ -1,0 +1,26 @@
+{
+  "base": {
+    "exact_match": 0.0,
+    "token_f1": 0.10727513227513226,
+    "predictions": [
+      "Terrible packaging, the glass arrived broken.",
+      "Loved it, will buy again!",
+      "Hi, order 90311 came without the charger.",
+      "Could you resend the invoice for purchase #12877?",
+      "<think>\nThinking Process:\n\n1.  **Analyze the Request:**\n    *   Question: \"Can I cancel an order?\"\n    *   Input: Order #7000",
+      "Wireless mouse\nWireless mouse\nWireless mouse\nWireless mouse\nWireless mouse\nWireless mouse\nWireless mouse\nWireless mouse\nWireless mouse\nWireless mouse"
+    ]
+  },
+  "fine-tuned": {
+    "exact_match": 0.6666666666666666,
+    "token_f1": 0.7654700854700854,
+    "predictions": [
+      "Negative",
+      "Positive",
+      "90311",
+      "12877",
+      "Yes, you can cancel your order. Cancel within 30 minutes of order confirmation. Refund is issued within 7 business days.",
+      "Yes. We offer a 30-day free return and a 90-day replacement for defective or non-functional products."
+    ]
+  }
+}

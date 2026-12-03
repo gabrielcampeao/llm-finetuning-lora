@@ -33,6 +33,22 @@ def load_model(base: str, adapter: str | None, merge: bool = False):
     return tok, model
 
 
+def stop_token_ids(tokenizer_eos: int | None, model_eos: int | list[int] | None) -> list[int]:
+    """Every token id that should end generation, without duplicates.
+
+    Training appends the *tokenizer's* EOS to each answer, so the model learns to
+    emit that token. Some checkpoints (Qwen3.5, for example) ship no generation
+    config, and generate() then stops only on the EOS from the model config, which
+    can be a different token. The model "finishes" its answer and keeps writing.
+    Stopping on both fixes it.
+    """
+    ids: list[int] = []
+    for v in [tokenizer_eos, *(model_eos if isinstance(model_eos, list) else [model_eos])]:
+        if v is not None and v not in ids:
+            ids.append(v)
+    return ids
+
+
 def generate(tok, model, record: dict, max_new_tokens: int = 200) -> str:
     import torch
 
@@ -42,7 +58,8 @@ def generate(tok, model, record: dict, max_new_tokens: int = 200) -> str:
             **inputs,
             max_new_tokens=max_new_tokens,
             do_sample=False,  # greedy decoding: deterministic, comparable runs
-            pad_token_id=tok.eos_token_id,
+            pad_token_id=tok.pad_token_id or tok.eos_token_id,
+            eos_token_id=stop_token_ids(tok.eos_token_id, model.generation_config.eos_token_id),
         )
     new_tokens = out[0][inputs["input_ids"].shape[1] :]
     return clean_generation(tok.decode(new_tokens, skip_special_tokens=True))

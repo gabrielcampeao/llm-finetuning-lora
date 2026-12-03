@@ -20,8 +20,8 @@ The project went through four layers of testing, from cheapest to most realistic
 
 Final numbers on 2026-12-03:
 
-* **82 tests**, all passing, plus `mypy` with no type errors
-* **92 % line coverage** of `src/finetune`
+* **116 tests**, all passing, plus `mypy` with no type errors
+* **90 % line coverage** of `src/finetune`
 * Real run: validation loss went from **3.85 to 3.55**, and on the held out test set
   exact match rose from **0.17 to 0.50** and token F1 from **0.26 to 0.61**
 
@@ -175,6 +175,61 @@ falling by about 0.0001 per epoch. With no threshold, every tiny drop counts as
 **Fix.** A new `early_stopping_threshold` setting (default 0.01): smaller drops count as
 no improvement. The test now passes for the right reason. The failing test was
 right and the design was wrong, which is exactly why the test was worth writing.
+
+### Bug 15. Qwen3.5 answered correctly, then kept talking
+
+**What happened.** After training Qwen3.5 0.8B, the answers looked like this:
+
+```text
+Negative
+assistant
+<think>
+Thinking Process: ...
+```
+
+The first word was right, but the metrics counted the whole thing as wrong.
+
+**Why.** Training appends the tokenizer's end token (`<|im_end|>`) to every answer, so
+the model learned to emit it. But Qwen3.5 ships without a `generation_config.json`, so
+`generate()` only stopped on a *different* end token taken from the model config. The
+model said "I'm done" in a language the generator wasn't listening for.
+
+**Fix.** `infer.stop_token_ids()` stops on both the tokenizer's end token and the
+model's. The test was written first and failed before the fix. The tuned model's exact
+match went from 0.33 to **0.67** with no retraining, because the answers had been right
+all along.
+
+### Bug 16. The old config silently trained a quarter of Qwen3.5
+
+**What happened.** Qwen3.5 mixes two kinds of attention layers with different names.
+Our original `target_modules: [q_proj, k_proj, v_proj, o_proj]` matched only the 6
+standard attention layers and skipped the 18 linear attention ones. Nothing failed,
+because 6 layers did match.
+
+**How it was found.** By listing the real layer names of each new model on the meta
+device (no weights downloaded) instead of trusting a default list.
+
+**Fix.** Per model presets (`finetune/models.py`, explained in [MODELS.md](MODELS.md)),
+a check that stops training when a requested layer name doesn't exist, and an
+integration test that checks every open preset against the real architecture.
+
+## Forgetting check
+
+Learning a new task can make a model worse at what it already knew. The Qwen3.5 0.8B
+adapter was checked on two public benchmarks with lm-evaluation-harness, 100
+questions each:
+
+| Benchmark | Base | Fine tuned | Change | Verdict |
+|---|---|---|---|---|
+| ARC Easy (science questions) | 0.63 | 0.72 | +0.09 | same |
+| PIQA (physical common sense) | 0.73 | 0.71 | -0.02 | same |
+
+![Forgetting check](images/benchmark_forgetting.png)
+
+Neither change is larger than two standard errors, so the honest reading is **no
+measurable forgetting**, not "the model got smarter". With 100 questions, the margin
+of error is around 9 points. Telling noise from real change is the reason the
+verdict column exists.
 
 ## Running the tests yourself
 

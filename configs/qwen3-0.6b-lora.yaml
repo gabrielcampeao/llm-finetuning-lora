@@ -1,0 +1,8 @@
+# Qwen3 0.6B (Apache 2.0). Standard attention in every layer.
+preset: qwen3-0.6b
+dataset_path: data/support_sample.jsonl
+output_dir: outputs/qwen3-0.6b-support-lora
+use_4bit: false
+max_seq_length: 512
+lora: {r: 16, alpha: 32, dropout: 0.05}
+training: {epochs: 3, batch_size: 4, gradient_accumulation_steps: 2, learning_rate: 2.0e-4, logging_steps: 1}
