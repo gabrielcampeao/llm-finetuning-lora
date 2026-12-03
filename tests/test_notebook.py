@@ -37,3 +37,10 @@ def test_notebook_only_calls_existing_modules():
     assert modules >= {"finetune.train", "finetune.evaluate", "finetune.train_dpo"}
     for m in modules:
         importlib.import_module(m)
+
+
+def test_token_never_goes_into_the_clone_url():
+    clone_cell = next(s for s in SOURCES if "getpass" in s)
+    assert "{token}@" not in clone_cell  # would be saved in .git/config
+    assert "http.extraHeader" in clone_cell
+    assert "result.stderr" not in clone_cell  # git errors may echo credentials
