@@ -89,3 +89,11 @@ def test_stop_ids_merge_lists_without_duplicates():
 
     assert stop_token_ids(151645, [151645, 151643]) == [151645, 151643]
     assert stop_token_ids(0, None) == [0]
+
+
+def test_base_adapter_of_reads_stack_file(tmp_path):
+    from finetune.infer import base_adapter_of
+
+    assert base_adapter_of(str(tmp_path)) is None
+    (tmp_path / "stack.json").write_text('{"base_adapter": "/sft"}', encoding="utf-8")
+    assert base_adapter_of(str(tmp_path)) == "/sft"

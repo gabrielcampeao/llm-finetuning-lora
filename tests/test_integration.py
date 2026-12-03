@@ -169,3 +169,66 @@ def test_benchmark_runs_end_to_end(trained_adapter):
     tuned = run_harness(f"{args},peft={trained_adapter}", ["arc_easy"], limit=4, batch_size=4)
     (row,) = compare(base, tuned)
     assert 0.0 <= row.base <= 1.0 and 0.0 <= row.tuned <= 1.0
+
+
+@pytest.fixture(scope="module")
+def dpo_adapter(trained_adapter, tmp_path_factory):
+    out = tmp_path_factory.mktemp("dpo")
+    cfg = tmp_path_factory.mktemp("cfgdpo") / "dpo.yaml"
+    cfg.write_text(
+        f"model_name: {TINY_MODEL}\nbase_adapter: {trained_adapter.as_posix()}\n"
+        f"dataset_path: data/support_preferences.jsonl\noutput_dir: {out.as_posix()}\n"
+        "max_seq_length: 128\nval_split: 0.0\ndpo:\n  beta: 0.1\n"
+        "lora:\n  r: 4\n  alpha: 8\n  target_modules: [q_proj, v_proj]\n"
+        "training:\n  epochs: 1\n  batch_size: 8\n  gradient_accumulation_steps: 1\n"
+        "  learning_rate: 1e-4\n  logging_steps: 1\n",
+        encoding="utf-8",
+    )
+    from finetune import train_dpo
+
+    old = sys.argv
+    sys.argv = ["train_dpo", "--config", str(cfg)]
+    try:
+        train_dpo.main()
+    finally:
+        sys.argv = old
+    return out
+
+
+def test_dpo_saves_adapter_and_stack(dpo_adapter, trained_adapter):
+    from finetune.infer import base_adapter_of
+
+    assert (dpo_adapter / "adapter_model.safetensors").exists()
+    assert base_adapter_of(str(dpo_adapter)) == str(trained_adapter.resolve())
+    history = json.loads((dpo_adapter / "log_history.json").read_text(encoding="utf-8"))
+    assert any("rewards/accuracies" in h for h in history)  # DPO metrics were logged
+
+
+def test_stacked_adapter_generates(dpo_adapter):
+    from finetune.infer import generate, load_model
+
+    tok, model = load_model(TINY_MODEL, str(dpo_adapter))
+    assert isinstance(generate(tok, model, {"instruction": "Hi", "input": ""}, 4), str)
+
+
+def test_pref_eval_cli_end_to_end(trained_adapter, dpo_adapter, capsys, monkeypatch):
+    from finetune import pref_eval
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "pref_eval",
+            "--base",
+            TINY_MODEL,
+            "--adapter",
+            str(trained_adapter),
+            "--adapter",
+            str(dpo_adapter),
+            "--data",
+            "data/support_preferences_test.jsonl",
+        ],
+    )
+    pref_eval.main()
+    out = capsys.readouterr().out
+    assert "implicit reward" in out and "base" in out

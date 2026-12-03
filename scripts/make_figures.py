@@ -272,6 +272,36 @@ def benchmark_chart(path: Path, out: Path) -> None:
     plt.close(fig)
 
 
+def dpo_idea(path: Path, out: Path) -> None:
+    """Average change in log probability after DPO, relative to the SFT model."""
+    res = json.loads(path.read_text(encoding="utf-8"))
+    dpo = next(v for k, v in res.items() if "dpo" in k)
+    vals = [dpo["mean_gain_chosen"], dpo["mean_gain_rejected"]]
+    fig, ax = plt.subplots(figsize=(7, 3.8))
+    ax.axhline(0, color=AXIS, linewidth=1)
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    bars = ax.bar(
+        ["Chosen (good) answers", "Rejected (bad) answers"], vals, 0.5, color=[BLUE, ORANGE]
+    )
+    for b, v in zip(bars, vals, strict=True):
+        ax.text(
+            b.get_x() + b.get_width() / 2,
+            v + (0.015 if v >= 0 else -0.03),
+            f"{v:+.2f}",
+            ha="center",
+            va="bottom" if v >= 0 else "top",
+            color=INK,
+        )
+    lo = min(vals + [0]) * 1.5
+    ax.set_ylim(lo, max(vals + [0]) * 1.5 + 0.05)
+    ax.set_ylabel("Change in log probability\n(after DPO minus before)")
+    ax.set_title("What DPO did, on held out pairs", loc="left", fontsize=13, fontweight="bold")
+    fig.tight_layout()
+    fig.savefig(out / "dpo_idea.png")
+    plt.close(fig)
+
+
 def main() -> None:
     history, results, out = (Path(a) for a in sys.argv[1:4])
     out.mkdir(parents=True, exist_ok=True)
@@ -285,6 +315,9 @@ def main() -> None:
     bench = results.parent / "benchmark_qwen3.5.json"
     if bench.exists():
         benchmark_chart(bench, out)
+    prefs = results.parent / "pref_results_smollm.json"
+    if prefs.exists():
+        dpo_idea(prefs, out)
     print(f"Figures written to {out}")
 
 

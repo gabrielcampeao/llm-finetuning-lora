@@ -44,3 +44,22 @@ def test_train_rejects_bad_config(tmp_path):
     r = run("finetune.train", "--config", str(bad))
     assert r.returncode != 0
     assert "lora.r" in r.stderr
+
+
+def test_dpo_requires_base_adapter(tmp_path):
+    cfg = tmp_path / "dpo.yaml"
+    cfg.write_text(
+        "preset: smollm2-135m\ndataset_path: data/support_preferences.jsonl\noutput_dir: o\n",
+        "utf-8",
+    )
+    r = run("finetune.train_dpo", "--config", str(cfg))
+    assert r.returncode != 0 and "base_adapter is required" in r.stderr
+
+
+def test_dpo_rejects_missing_sft_adapter(tmp_path):
+    cfg = tmp_path / "dpo.yaml"
+    cfg.write_text(
+        "preset: smollm2-135m\nbase_adapter: nope/\ndataset_path: d\noutput_dir: o\n", "utf-8"
+    )
+    r = run("finetune.train_dpo", "--config", str(cfg))
+    assert r.returncode != 0 and "Run SFT first" in r.stderr

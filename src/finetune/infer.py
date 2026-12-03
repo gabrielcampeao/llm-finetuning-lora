@@ -15,6 +15,17 @@ import argparse
 from finetune.data import build_prompt, clean_generation
 
 
+def base_adapter_of(adapter: str) -> str | None:
+    """The SFT adapter a DPO adapter was trained on top of, if any (from stack.json)."""
+    import json
+    from pathlib import Path
+
+    stack = Path(adapter) / "stack.json"
+    if not stack.exists():
+        return None
+    return json.loads(stack.read_text(encoding="utf-8")).get("base_adapter") or None
+
+
 def load_model(base: str, adapter: str | None, merge: bool = False):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -26,6 +37,10 @@ def load_model(base: str, adapter: str | None, merge: bool = False):
     if adapter:
         from peft import PeftModel
 
+        # A DPO adapter sits on top of an SFT adapter: merge the SFT one first.
+        under = base_adapter_of(adapter)
+        if under:
+            model = PeftModel.from_pretrained(model, under).merge_and_unload()
         model = PeftModel.from_pretrained(model, adapter)
         if merge:  # fold LoRA weights into the base model: no extra latency at inference
             model = model.merge_and_unload()

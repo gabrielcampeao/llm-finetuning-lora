@@ -1,0 +1,23 @@
+{
+  "base": {
+    "raw": 0.625,
+    "per_token": 0.5,
+    "margin": -6.7464030385017395
+  },
+  "qwen3.5-0.8b-support-lora": {
+    "raw": 0.875,
+    "per_token": 1.0,
+    "margin": 17.85166433197446,
+    "implicit_reward": 0.875,
+    "mean_gain_chosen": 22.445542437257245,
+    "mean_gain_rejected": -2.152524933218956
+  },
+  "qwen3.5-0.8b-support-dpo": {
+    "raw": 0.875,
+    "per_token": 0.875,
+    "margin": 44.63803620066028,
+    "implicit_reward": 0.875,
+    "mean_gain_chosen": -6.770355197950266,
+    "mean_gain_rejected": -33.556727066636086
+  }
+}

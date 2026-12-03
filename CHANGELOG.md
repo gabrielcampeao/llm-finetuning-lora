@@ -4,6 +4,23 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] 2026-12-03
+
+### Added
+* DPO preference tuning stacked on the SFT adapter (`train_dpo.py`), with configs for
+  SmolLM2 and Qwen3.5 and real runs on both
+* Preference datasets (32 training pairs, 8 held out), in this project's format or
+  OpenAI's DPO format
+* `pref_eval.py`: raw, per token and implicit reward preference accuracy
+* Stacked adapter loading (`stack.json`) in inference and evaluation
+* Colab notebook for QLoRA and DPO on a free GPU, validated by tests
+* Study guide section on DPO, 143 tests
+
+### Fixed
+* The raw log probability preference metric favored short answers and hid DPO's
+  effect; length fair metrics added
+* Roadmap checkboxes in the README rendered as plain text
+
 ## [0.5.0] 2026-12-03
 
 ### Added

@@ -164,7 +164,33 @@ contains the template marker"), and Hypothesis searches hundreds of random strin
 for a counterexample. mypy catches type mistakes, such as passing a list where a
 config object is expected, before any code runs.
 
-## 21. What is deliberately left out?
+## 21. Why DPO, and why stack it on the SFT adapter?
+
+DPO reaches the goal of RLHF (learning from comparisons) without a separate reward
+model or a reinforcement learning loop. That makes it stable and cheap enough to run
+on a laptop, and it's the preference method the OpenAI API offers. It starts from
+the SFT model because OpenAI recommends SFT first, and because DPO needs a reference
+model that can already do the task. The SFT adapter is merged into the base and a
+fresh LoRA is trained on top. With LoRA, the reference model is the same network
+with the new adapter switched off, so no second copy of the weights is needed.
+`stack.json` records which SFT adapter sits underneath, so inference rebuilds the
+same stack.
+
+## 22. Why three preference metrics?
+
+The raw log probability sum is the obvious metric, but it is biased toward short
+answers (bug 17). Per token scores reduce that bias. The implicit reward, the change
+relative to the reference model, is what DPO actually optimizes and cancels length
+completely. All three are reported so the bias stays visible instead of hidden.
+
+## 23. Why a Colab notebook that CI can't run?
+
+QLoRA needs an NVIDIA GPU, which neither the CI runners nor a typical laptop have.
+The notebook gives anyone a free GPU path. Since it can't run in CI, a test checks
+what can be checked: valid notebook JSON, every module it calls exists, and every
+config it writes passes the real validation.
+
+## 24. What is deliberately left out?
 
 * Multi GPU training (DeepSpeed, FSDP): not needed for adapters on models up to 8B.
 * Experiment tracking servers: switching `report_to` to `wandb` or `mlflow` is one line.

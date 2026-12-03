@@ -17,7 +17,7 @@ stages.
 | Stage | What happens | OpenAI | Anthropic | This project |
 |---|---|---|---|---|
 | 1. Supervised fine tuning (SFT) | Learn from example answers written or approved by people | First step of InstructGPT, and the default method of the fine tuning API | First phase of Constitutional AI, and the method behind Claude 3 Haiku fine tuning on Bedrock |  Everything here is SFT |
-| 2. Preference learning | Learn which of two answers is better | Reward model plus PPO in InstructGPT; DPO in the API | RLHF, then RL from AI feedback (RLAIF) in Constitutional AI |  Not covered (roadmap) |
+| 2. Preference learning | Learn which of two answers is better | Reward model plus PPO in InstructGPT; DPO in the API | RLHF, then RL from AI feedback (RLAIF) in Constitutional AI | DPO on top of the SFT adapter (`train_dpo.py`) |
 | 3. Evaluation | Measure on data the model never trained on | Separate validation file; graders for RFT | Validation set with early stopping on Bedrock |  Held out test set, leakage check, metrics |
 
 Stage 1 is the foundation in both labs' pipelines, and it's the stage this project
@@ -64,7 +64,8 @@ What the API asks of your data, and where this project does the same:
 | Optional separate validation file, and the same data should not appear in both files ([API reference](https://developers.openai.com/api/reference/resources/fine_tuning/subresources/jobs/methods/create)) | `quality.find_leakage()`. The CLI exits with an error on any overlap. It caught a real leak in this repo (bug 13) |
 | Check the file before training: count examples, find format errors, estimate tokens | `python -m finetune.data`: validation with line numbers, a size and duplicate report |
 | Hyperparameters: epochs, batch size, learning rate multiplier | `training:` section of the YAML config |
-| SFT before preference tuning | This project is the SFT stage, and DPO is the natural next step |
+| SFT before preference tuning | `train.py` (SFT) then `train_dpo.py`, which starts from the SFT adapter |
+| DPO data: a preferred and a rejected answer per prompt | `data/support_preferences.jsonl`. OpenAI's own DPO JSONL format is also accepted |
 
 ## Anthropic
 
@@ -116,8 +117,10 @@ What AWS and Anthropic document, and where this project does the same:
 * **The prompt template is visible.** Hosted services apply their chat template for
   you. This project spells it out (`### Instruction:` and so on), so you can see what
   the model actually reads, and why the end token and loss masking matter.
-* **No preference stage yet.** Both labs follow SFT with preference learning (PPO,
-  DPO or RLAIF). That's the clearest next step on the roadmap.
+* **DPO instead of a reward model.** Both labs described a separate reward model plus
+  reinforcement learning in their 2022 papers. This project uses DPO, which reaches
+  the same goal without the reward model and is also what the OpenAI API offers. It
+  even reads OpenAI's DPO file format (`preferred_output` / `non_preferred_output`).
 
 ## Further reading
 

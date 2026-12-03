@@ -16,7 +16,7 @@
 ![TRL](https://img.shields.io/badge/TRL-SFTTrainer-FF6F00?style=for-the-badge)
 
 ![CI](https://github.com/gabrielcampeao/llm-finetuning-lora/actions/workflows/ci.yml/badge.svg)
-![Tests](https://img.shields.io/badge/tests-116%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-143%20passing-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-90%25-brightgreen)
 ![Ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -50,13 +50,21 @@ on CPU, with no measurable loss on general benchmarks:
 </tr>
 </table>
 
+A second stage, **DPO preference tuning**, then teaches the model which of two answers is
+better. On held out pairs it pushed bad answers down (minus 0.26 log probability) while
+leaving good ones in place, ranked 7 of 8 pairs correctly by implicit reward, and kept
+the task scores intact:
+
+<p align="center"><img src="docs/images/dpo_idea.png" alt="What DPO did" width="560"/></p>
+
 ## Where to start
 
 | If you want to... | Read |
 |---|---|
-| Understand fine tuning, LoRA and QLoRA from scratch | [Study guide](docs/STUDY_GUIDE.md) |
+| Understand fine tuning, LoRA, QLoRA and DPO from scratch | [Study guide](docs/STUDY_GUIDE.md) |
+| Run QLoRA on a free GPU | [Colab notebook](notebooks/qlora_colab.ipynb) |
 | Know *why* each decision was made | [Design decisions](docs/DESIGN.md) |
-| See how it was tested and the 16 bugs that were found | [Testing report](docs/TESTING.md) |
+| See how it was tested and the 17 bugs that were found | [Testing report](docs/TESTING.md) |
 | Compare this with how OpenAI and Anthropic fine tune | [Industry practice](docs/INDUSTRY.md) |
 | Pick a model (Qwen3.5, Gemma 4, Phi-4, SmolLM3, Llama, Mistral) | [Supported models](docs/MODELS.md) |
 | Check for forgetting, or compare with Unsloth and Axolotl | [Harnesses](docs/HARNESSES.md) |
@@ -122,7 +130,11 @@ python -m finetune.evaluate --base HuggingFaceTB/SmolLM2-135M \
 pip install -r requirements-eval.txt
 python -m finetune.benchmark --base HuggingFaceTB/SmolLM2-135M \n  --adapter outputs/smollm-support-lora --tasks arc_easy,piqa --limit 100
 
-# 6. Redraw the charts from your own run
+# 6. Stage 2: DPO preference tuning on top of the SFT adapter
+python -m finetune.train_dpo --config configs/smollm-dpo.yaml
+python -m finetune.pref_eval --base HuggingFaceTB/SmolLM2-135M \n  --adapter outputs/smollm-support-lora --adapter outputs/smollm-support-dpo \n  --data data/support_preferences_test.jsonl
+
+# 7. Redraw the charts from your own run
 pip install -r requirements-dev.txt
 python scripts/make_figures.py outputs/smollm-support-lora/log_history.json \
   docs/eval_results.json docs/images
@@ -162,7 +174,9 @@ llm-finetuning-lora/
 ├── data/
 │   ├── support_sample.jsonl   # training data (32 examples)
 │   ├── support_chat_sample.jsonl  # same task in OpenAI / Bedrock chat format
-│   └── support_test.jsonl     # held out test data (6 examples)
+│   ├── support_test.jsonl     # held out test data (6 examples)
+│   ├── support_preferences.jsonl       # DPO pairs: chosen vs rejected (32)
+│   └── support_preferences_test.jsonl  # held out DPO pairs (8)
 ├── docs/
 │   ├── STUDY_GUIDE.md         # concepts explained step by step
 │   ├── DESIGN.md              # why every decision was made
@@ -171,18 +185,22 @@ llm-finetuning-lora/
 │   ├── MODELS.md              # supported models and their quirks
 │   ├── HARNESSES.md           # evaluation harness and training frameworks
 │   └── images/                # charts and diagrams
+├── notebooks/qlora_colab.ipynb  # QLoRA and DPO on a free Colab GPU
 ├── scripts/make_figures.py    # rebuilds the charts from a real run
 ├── src/finetune/
 │   ├── config.py              # YAML config with type checking
 │   ├── data.py                # data loading, template, stop cleanup
-│   ├── train.py               # training with LoRA / QLoRA
+│   ├── train.py               # SFT with LoRA / QLoRA
+│   ├── train_dpo.py           # DPO stacked on the SFT adapter
+│   ├── preferences.py         # preference data (own and OpenAI DPO format)
+│   ├── pref_eval.py           # raw, per token and implicit reward accuracy
 │   ├── infer.py               # generation with the adapter
 │   ├── evaluate.py            # base vs fine tuned comparison
 │   ├── models.py              # presets for 9 current open models
 │   ├── benchmark.py           # forgetting check with lm-evaluation-harness
 │   ├── metrics.py             # exact match and token F1
 │   └── quality.py             # size, duplicate and leakage checks
-└── tests/                     # 116 tests: unit, property based, CLI, end to end
+└── tests/                     # 143 tests: unit, property based, CLI, end to end
 ```
 
 ## Features
@@ -198,6 +216,9 @@ llm-finetuning-lora/
 | Version ranges with upper bounds | A new major library release can't silently break training |
 | Presets for 9 current open models | Correct LoRA layers for Qwen3.5's hybrid attention, Phi-4's fused layers and Gemma 4's multimodal checkpoint |
 | Forgetting check with lm-evaluation-harness | Proves the model didn't get worse at general tasks while learning yours |
+| DPO preference tuning (SFT then DPO, as OpenAI recommends) | Teaches which of two answers is better; reads OpenAI's DPO file format too |
+| Length fair preference metrics | Implicit reward accuracy, so long good answers aren't scored as failures |
+| Colab notebook | QLoRA and DPO on a free T4 GPU, step by step |
 
 ## Testing
 
@@ -209,24 +230,23 @@ make test-all     # everything, including end to end training (about a minute)
 
 | Test layer | Count | What it proves |
 |---|---|---|
-| Unit and edge case | 84 | Each function handles normal and messy input |
+| Unit and edge case | 106 | Each function handles normal and messy input |
 | Property based (Hypothesis) | 7 | Rules that must hold for *any* input, checked on hundreds of random cases |
-| Command line | 7 | The CLIs behave as a user would run them, exit codes included |
-| End to end | 18 | Training, saving, merging, generation, evaluation, benchmarks, chat data and early stopping with a real (tiny) model, plus every open preset checked against the real architecture |
-| Static types (mypy) | 10 files | Type errors are caught before running anything |
+| Command line | 9 | The CLIs behave as a user would run them, exit codes included |
+| End to end | 21 | SFT, DPO, stacked adapters, merging, generation, evaluation, benchmarks, chat data and early stopping with a real (tiny) model, plus every open preset checked against the real architecture |
+| Static types (mypy) | 13 files | Type errors are caught before running anything |
 
 CI runs two jobs on every push. The first does lint, format, type and dataset checks
 plus the fast tests in seconds. The second installs PyTorch and runs the full pipeline with a tiny model.
-The [testing report](docs/TESTING.md) walks through all 16 bugs the tests found and
+The [testing report](docs/TESTING.md) walks through all 17 bugs the tests found and
 how each one was fixed.
 
 ## Roadmap
 
-* [] Multi turn chat datasets with `apply_chat_template`
-* [] Preference tuning with DPO (the step after SFT at both OpenAI and Anthropic)
-* [] ROUGE and LLM judge evaluation
-* [] Experiment tracking with MLflow or Weights & Biases
-* [] Export to GGUF for llama.cpp and Ollama
+* [ ] Multi turn chat datasets with `apply_chat_template`
+* [ ] ROUGE and LLM judge evaluation
+* [ ] Experiment tracking with MLflow or Weights & Biases
+* [ ] Export to GGUF for llama.cpp and Ollama
 
 ## References
 

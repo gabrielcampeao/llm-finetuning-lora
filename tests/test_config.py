@@ -45,3 +45,11 @@ def test_every_shipped_config_is_valid(path):
 def test_negative_early_stopping_threshold_rejected(tmp_path):
     with pytest.raises(ValueError, match="early_stopping_threshold"):
         load_config(_cfg(tmp_path, "training:\n  early_stopping_threshold: -0.1\n"))
+
+
+def test_dpo_settings_load_and_validate(tmp_path):
+    cfg = load_config(_cfg(tmp_path, "base_adapter: outputs/x\ndpo:\n  beta: 5e-2\n"))
+    assert cfg.dpo.beta == pytest.approx(0.05)  # YAML "5e-2" coerced from text
+    assert cfg.base_adapter == "outputs/x"
+    with pytest.raises(ValueError, match="dpo.beta"):
+        load_config(_cfg(tmp_path, "dpo:\n  beta: 0\n"))

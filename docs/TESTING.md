@@ -20,7 +20,7 @@ The project went through four layers of testing, from cheapest to most realistic
 
 Final numbers on 2026-12-03:
 
-* **116 tests**, all passing, plus `mypy` with no type errors
+* **143 tests**, all passing, plus `mypy` with no type errors
 * **90 % line coverage** of `src/finetune`
 * Real run: validation loss went from **3.85 to 3.55**, and on the held out test set
   exact match rose from **0.17 to 0.50** and token F1 from **0.26 to 0.61**
@@ -212,6 +212,27 @@ device (no weights downloaded) instead of trusting a default list.
 **Fix.** Per model presets (`finetune/models.py`, explained in [MODELS.md](MODELS.md)),
 a check that stops training when a requested layer name doesn't exist, and an
 integration test that checks every open preset against the real architecture.
+
+### Bug 17. A preference metric that favored short answers
+
+**What happened.** After DPO, the first preference accuracy test showed **no change at
+all**: 0.625 for the base model, the SFT model and the DPO model alike.
+
+**How it was found.** Instead of concluding "DPO didn't work", each of the 8 held out
+pairs was printed with its word counts. All 3 failures had the same shape: the good
+answer was 20 words and the bad one 5 or 6.
+
+**Why.** The metric summed the log probabilities of each answer's tokens. Each token
+adds a negative number, so longer answers always score lower, whatever they say.
+
+**Fix.** Two fairer metrics were added: log probability **per token**, and the
+**implicit reward**, which measures how much each answer gained relative to the
+reference model. That's what DPO actually optimizes, and since both models score
+the same tokens, length cancels out. By that measure DPO ranked 7 of 8 pairs
+correctly. A test (`test_raw_sum_is_biased_toward_short_answers`) pins the bias down.
+
+**Lesson.** When a metric says nothing changed, check the metric before you blame the
+model.
 
 ## Forgetting check
 

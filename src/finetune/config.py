@@ -37,17 +37,26 @@ class TrainingSettings:
 
 
 @dataclass
+class DpoSettings:
+    # How far DPO may move away from the reference (SFT) model. Lower = bolder.
+    # 0.1 is the value from the DPO paper and TRL's default.
+    beta: float = 0.1
+
+
+@dataclass
 class Config:
     dataset_path: str
     output_dir: str
     model_name: str = ""  # Hugging Face id; optional when a preset is given
     preset: str = ""  # name from finetune.models.PRESETS (python -m finetune.models)
+    base_adapter: str = ""  # DPO only: SFT adapter merged into the model before DPO
     use_4bit: bool = False
     max_seq_length: int = 512
     val_split: float = 0.1
     seed: int = 42
     lora: LoraSettings = field(default_factory=LoraSettings)
     training: TrainingSettings = field(default_factory=TrainingSettings)
+    dpo: DpoSettings = field(default_factory=DpoSettings)
 
     def resolve_preset(self) -> None:
         """Fill model_name and target_modules from the preset when not set explicitly."""
@@ -84,6 +93,8 @@ class Config:
             raise ValueError("early_stopping_threshold must not be negative.")
         if self.training.early_stopping_patience < 0:
             raise ValueError("early_stopping_patience must be 0 (off) or positive.")
+        if self.dpo.beta <= 0:
+            raise ValueError("dpo.beta must be positive.")
         if self.training.batch_size <= 0 or self.training.epochs <= 0:
             raise ValueError("batch_size and epochs must be positive.")
 
@@ -119,12 +130,14 @@ def load_config(path: str | Path) -> Config:
     try:
         lora = LoraSettings(**(raw.pop("lora", None) or {}))
         training = TrainingSettings(**(raw.pop("training", None) or {}))
-        cfg = Config(**raw, lora=lora, training=training)
+        dpo = DpoSettings(**(raw.pop("dpo", None) or {}))
+        cfg = Config(**raw, lora=lora, training=training, dpo=dpo)
     except TypeError as exc:  # unknown or missing keys
         raise ValueError(f"Invalid config {path}: {exc}") from exc
     _coerce(cfg, "")
     _coerce(cfg.lora, "lora.")
     _coerce(cfg.training, "training.")
+    _coerce(cfg.dpo, "dpo.")
     cfg.resolve_preset()
     cfg.validate()
     return cfg

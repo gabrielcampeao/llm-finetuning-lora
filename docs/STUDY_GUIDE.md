@@ -194,6 +194,85 @@ as case studies. To see how the same ideas look at OpenAI and Anthropic, read
 layers, read [`MODELS.md`](MODELS.md), and for catastrophic forgetting read
 [`HARNESSES.md`](HARNESSES.md). Most of the bugs are the kind that show up in real ML projects.
 
+## 11. Preference tuning with DPO
+
+SFT teaches by example: "here is a good answer, copy it". That works well, but it
+never shows the model what a *bad* answer looks like. Two answers can both be fluent
+while one is wordy, rude or breaks a store policy. Preference tuning teaches that
+difference.
+
+### The data
+
+Each example has one prompt and two answers:
+
+```json
+{"instruction": "Can I cancel an order?", "input": "Order #33021, status: shipped",
+ "chosen": "Shipped orders can no longer be cancelled, but you can refuse the delivery or request a free return within 30 days.",
+ "rejected": "Yes, just click Cancel and you'll get your money back right away."}
+```
+
+`data/support_preferences.jsonl` has 32 pairs. The rejected answers fail in the ways
+real assistants fail: too wordy, wrong policy, rude tone, or the wrong output format
+("The sentiment appears to be negative because..." when the task wants one word).
+
+### How DPO works
+
+![DPO idea](images/dpo_idea.png)
+
+The chart comes from the real run. On held out pairs, DPO mostly **pushed the bad
+answers down** (minus 0.26 on average) and barely moved the good ones (plus 0.02).
+That's typical. Lowering what's wrong is often easier than raising what's right.
+
+OpenAI's InstructGPT and Anthropic's early RLHF work did this in two steps: train a
+separate reward model, then optimize against it with reinforcement learning. DPO
+(Direct Preference Optimization, Rafailov et al., 2023) showed you can skip both and
+train directly on the pairs.
+
+For each pair, DPO compares two models:
+
+* the **policy**, the model being trained, and
+* the **reference**, a frozen copy of where training started (here, the SFT model).
+
+It pushes the policy to raise the chosen answer **more than** the rejected one,
+*relative to the reference*. The `beta` setting (0.1 here) limits how far the policy
+may drift from the reference, so it improves its judgment without forgetting how to
+write.
+
+In this project, DPO trains a second LoRA adapter on top of the SFT one. With LoRA,
+the reference model comes for free: it is the same network with the new adapter
+switched off.
+
+### Reading the training log
+
+The DPO loss starts at about **0.693**. That is ln(2), the value when the model has no
+preference yet between the two answers. In the real SmolLM2 run it fell to about
+0.61, and the logged reward accuracy reached 1.0 on most training batches.
+
+### Measuring it honestly (and a trap)
+
+The obvious test is "does the model give the chosen answer a higher probability?".
+That test is **biased toward short answers**. Every extra token multiplies in another
+probability below 1, so a long correct answer can lose to a short wrong one. This
+happened here (bug 17 in [TESTING.md](TESTING.md)): all 3 "failures" were pairs where
+the good answer was 3 or 4 times longer than the bad one.
+
+The fair test asks what DPO actually optimizes: **did the chosen answer gain more than
+the rejected one, compared with the reference?** Both models score the same tokens,
+so length cancels out.
+
+| Model | Raw | Per token | Implicit reward |
+|---|---|---|---|
+| Base | 0.625 | 0.375 | |
+| SFT | 0.625 | 0.750 | 0.875 (vs base) |
+| SFT + DPO | 0.625 | 0.750 | 0.875 (vs SFT) |
+
+Read across a row and the trap is plain to see: the raw column never moves, while the
+fair columns show the model learning. And DPO didn't cost anything on the main task.
+Exact match and token F1 stayed at 0.50 and 0.61.
+
+> **Check yourself.** Why does DPO need a reference model at all? What could go wrong
+> if it only maximized the chosen answer's probability?
+
 ## Glossary
 
 | Term | Meaning |
@@ -209,6 +288,10 @@ layers, read [`MODELS.md`](MODELS.md), and for catastrophic forgetting read
 | EOS | End of sequence token. Teaches the model when to stop |
 | Overfitting | Memorizing the training data instead of learning the pattern |
 | Held out set | Data kept away from training so you can measure honestly |
+| DPO | Direct Preference Optimization: training on pairs of a better and a worse answer |
+| Reference model | Frozen copy of the starting model that DPO measures progress against |
+| Implicit reward | How much more likely an answer became compared with the reference model |
+| Catastrophic forgetting | Getting worse at general skills while learning a narrow task |
 
 ## Answers to the "check yourself" questions
 
@@ -219,3 +302,7 @@ layers, read [`MODELS.md`](MODELS.md), and for catastrophic forgetting read
    more complex changes, which matters for harder tasks.
 4. The model would learn those 10 tokens almost perfectly. That makes the loss look
    better than it really is and spends effort on something useless.
+5. Without a reference, the easiest way to raise the chosen answer's probability is to
+   collapse onto a few safe phrases and forget how to write anything else. Measuring
+   against the reference, with `beta` as a leash, makes the model change only what
+   the preferences ask for.

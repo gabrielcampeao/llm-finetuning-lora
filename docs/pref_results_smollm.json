@@ -1,0 +1,23 @@
+{
+  "base": {
+    "raw": 0.625,
+    "per_token": 0.375,
+    "margin": -7.936749219894409
+  },
+  "smollm-support-lora": {
+    "raw": 0.625,
+    "per_token": 0.75,
+    "margin": -1.096886768937111,
+    "implicit_reward": 0.875,
+    "mean_gain_chosen": 10.878569588065147,
+    "mean_gain_rejected": 4.038707137107849
+  },
+  "smollm-support-dpo": {
+    "raw": 0.625,
+    "per_token": 0.75,
+    "margin": -0.821486234664917,
+    "implicit_reward": 0.875,
+    "mean_gain_chosen": 0.020174875855445862,
+    "mean_gain_rejected": -0.25522565841674805
+  }
+}

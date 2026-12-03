@@ -1,0 +1,18 @@
+# Stage 2: DPO on top of the SFT adapter from configs/smollm-cpu.yaml (run that first).
+preset: smollm2-135m
+base_adapter: outputs/smollm-support-lora
+dataset_path: data/support_preferences.jsonl
+output_dir: outputs/smollm-support-dpo
+use_4bit: false
+max_seq_length: 256
+val_split: 0.0
+dpo:
+  beta: 0.1
+lora: {r: 16, alpha: 32, dropout: 0.05}
+training:
+  epochs: 3
+  batch_size: 4
+  gradient_accumulation_steps: 1
+  learning_rate: 5.0e-5
+  warmup_ratio: 0.1
+  logging_steps: 1
