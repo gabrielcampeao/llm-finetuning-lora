@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🧠 LLM Fine Tuning with LoRA and QLoRA
+<img src="docs/images/logo.svg" alt="LoRA Tune logo" width="560"/>
+
+# LLM Fine Tuning with LoRA and QLoRA
 
 **Teach a language model your own task on a single GPU, or even a laptop CPU.<br/>Every design choice is explained, every bug found in testing is documented.**
 
@@ -39,11 +41,11 @@ On questions the model **never saw during training**, exact match went from **0.
 
 | If you want to... | Read |
 |---|---|
-| Understand fine tuning, LoRA and QLoRA from scratch | 📘 [Study guide](docs/STUDY_GUIDE.md) |
-| Know *why* each decision was made | 🧭 [Design decisions](docs/DESIGN.md) |
-| See how it was tested and the 14 bugs that were found | 🧪 [Testing report](docs/TESTING.md) |
-| Compare this with how OpenAI and Anthropic fine tune | 🏢 [Industry practice](docs/INDUSTRY.md) |
-| Just run it | ⬇️ [Quick start](#quick-start) |
+| Understand fine tuning, LoRA and QLoRA from scratch | [Study guide](docs/STUDY_GUIDE.md) |
+| Know *why* each decision was made | [Design decisions](docs/DESIGN.md) |
+| See how it was tested and the 14 bugs that were found | [Testing report](docs/TESTING.md) |
+| Compare this with how OpenAI and Anthropic fine tune | [Industry practice](docs/INDUSTRY.md) |
+| Just run it | [Quick start](#quick-start) |
 
 ## How it works
 
@@ -60,18 +62,18 @@ The model is graded only on the answer and the end token. The prompt is masked w
 
 ```mermaid
 flowchart LR
-    A[📄 JSONL data] --> B[🧹 Validate<br/>and template]
-    B --> C[✂️ Prompt / completion<br/>split]
-    D[🤖 Base model] --> E{4 bit?}
+    A[JSONL data] --> B[Validate<br/>and template]
+    B --> C[Prompt / completion<br/>split]
+    D[Base model] --> E{4 bit?}
     E -- yes --> F[NF4 quantization]
     E -- no --> G[bf16 / fp16 / fp32<br/>auto detected]
-    F --> H[➕ LoRA layers]
+    F --> H[LoRA layers]
     G --> H
-    C --> I[🏋️ SFTTrainer]
+    C --> I[SFTTrainer]
     H --> I
-    I --> J[💾 Adapter + loss history]
-    J --> K[🔮 Inference]
-    J --> L[📊 Evaluation<br/>on held out data]
+    I --> J[Adapter + loss history]
+    J --> K[Inference]
+    J --> L[Evaluation<br/>on held out data]
 ```
 
 ## Quick start
@@ -189,11 +191,11 @@ how each one was fixed.
 
 ## Roadmap
 
-* [ ] Multi turn chat datasets with `apply_chat_template`
-* [ ] Preference tuning with DPO (the step after SFT at both OpenAI and Anthropic)
-* [ ] ROUGE and LLM judge evaluation
-* [ ] Experiment tracking with MLflow or Weights & Biases
-* [ ] Export to GGUF for llama.cpp and Ollama
+* [] Multi turn chat datasets with `apply_chat_template`
+* [] Preference tuning with DPO (the step after SFT at both OpenAI and Anthropic)
+* [] ROUGE and LLM judge evaluation
+* [] Experiment tracking with MLflow or Weights & Biases
+* [] Export to GGUF for llama.cpp and Ollama
 
 ## References
 

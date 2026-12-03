@@ -16,9 +16,9 @@ stages.
 
 | Stage | What happens | OpenAI | Anthropic | This project |
 |---|---|---|---|---|
-| 1. Supervised fine tuning (SFT) | Learn from example answers written or approved by people | First step of InstructGPT, and the default method of the fine tuning API | First phase of Constitutional AI, and the method behind Claude 3 Haiku fine tuning on Bedrock | ✅ Everything here is SFT |
-| 2. Preference learning | Learn which of two answers is better | Reward model plus PPO in InstructGPT; DPO in the API | RLHF, then RL from AI feedback (RLAIF) in Constitutional AI | ❌ Not covered (roadmap) |
-| 3. Evaluation | Measure on data the model never trained on | Separate validation file; graders for RFT | Validation set with early stopping on Bedrock | ✅ Held out test set, leakage check, metrics |
+| 1. Supervised fine tuning (SFT) | Learn from example answers written or approved by people | First step of InstructGPT, and the default method of the fine tuning API | First phase of Constitutional AI, and the method behind Claude 3 Haiku fine tuning on Bedrock |  Everything here is SFT |
+| 2. Preference learning | Learn which of two answers is better | Reward model plus PPO in InstructGPT; DPO in the API | RLHF, then RL from AI feedback (RLAIF) in Constitutional AI |  Not covered (roadmap) |
+| 3. Evaluation | Measure on data the model never trained on | Separate validation file; graders for RFT | Validation set with early stopping on Bedrock |  Held out test set, leakage check, metrics |
 
 Stage 1 is the foundation in both labs' pipelines, and it's the stage this project
 teaches.
