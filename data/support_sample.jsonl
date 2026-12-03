@@ -1,0 +1,20 @@
+{"instruction": "How do I reset my password?", "input": "", "output": "Go to Settings > Security > Reset password. A reset link valid for 30 minutes will be sent to your registered email."}
+{"instruction": "What is the delivery time?", "input": "ZIP 10001, New York", "output": "For major metro areas, standard delivery takes 2 to 4 business days after payment is confirmed."}
+{"instruction": "Can I cancel an order?", "input": "Order #48213, status: picking", "output": "Yes. Orders in picking can be cancelled under My Orders > Cancel. The refund is issued within 7 business days."}
+{"instruction": "Can I cancel an order?", "input": "Order #48990, status: shipped", "output": "Shipped orders can no longer be cancelled, but you can refuse the delivery or request a free return within 30 days."}
+{"instruction": "Which payment methods do you accept?", "input": "", "output": "We accept credit cards (up to 12 installments), debit cards, PayPal and bank transfer."}
+{"instruction": "Summarize the customer complaint.", "input": "I bought headphones 10 days ago, the left side has no sound and nobody answered my email.", "output": "Defective product (no audio on left earcup) and no reply from email support. Priority: high."}
+{"instruction": "Summarize the customer complaint.", "input": "The package arrived two days late and the box was crushed, but the blender works fine.", "output": "Late delivery and damaged packaging; product works. Priority: low."}
+{"instruction": "Classify the sentiment of the message.", "input": "Super fast delivery, excellent product!", "output": "Positive"}
+{"instruction": "Classify the sentiment of the message.", "input": "This is the third time I received the wrong item.", "output": "Negative"}
+{"instruction": "Classify the sentiment of the message.", "input": "The order arrived today.", "output": "Neutral"}
+{"instruction": "How do I talk to a human agent?", "input": "", "output": "Type 'agent' in the chat or call our support line Monday to Friday, 8 am to 8 pm."}
+{"instruction": "Does the product have a warranty?", "input": "Laptop", "output": "Yes. Laptops include a 12-month manufacturer warranty."}
+{"instruction": "Does the product have a warranty?", "input": "Phone case", "output": "Accessories are covered for 90 days against manufacturing defects."}
+{"instruction": "Write a polite reply to the customer.", "input": "Customer asks why the refund has not arrived yet.", "output": "Hi! We understand your concern. Your refund has been processed and may take up to two billing cycles to appear on your card statement. We're here if you need anything else."}
+{"instruction": "Write a polite reply to the customer.", "input": "Customer wants to know if an out-of-stock item will return.", "output": "Hi! Thanks for your interest. We expect new stock soon; click 'Notify me' on the product page and we'll email you as soon as it's available."}
+{"instruction": "How do I return a product?", "input": "", "output": "Open My Orders, select the item and click Return. Print the prepaid label and drop the package at any partner location within 30 days."}
+{"instruction": "Do you ship internationally?", "input": "", "output": "Yes, we ship to over 40 countries. Shipping costs and delivery times are shown at checkout."}
+{"instruction": "Extract the order number.", "input": "Hello, my order 77123 hasn't arrived, can you check?", "output": "77123"}
+{"instruction": "Extract the order number.", "input": "Regarding purchase #55402 from last week, I need an invoice.", "output": "55402"}
+{"instruction": "How do I change my delivery address?", "input": "Order #61200, status: processing", "output": "While the order is processing you can change the address under My Orders > Edit address. After shipping, address changes are no longer possible."}

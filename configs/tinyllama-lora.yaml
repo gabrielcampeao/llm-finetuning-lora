@@ -1,9 +1,9 @@
-# Configuração de exemplo: LoRA sobre TinyLlama (roda em GPU de 8 GB com QLoRA)
+# Example config: LoRA on TinyLlama (fits an 8 GB GPU with QLoRA)
 model_name: TinyLlama/TinyLlama-1.1B-Chat-v1.0
-dataset_path: data/exemplo_suporte.jsonl
-output_dir: outputs/tinyllama-suporte-lora
+dataset_path: data/support_sample.jsonl
+output_dir: outputs/tinyllama-support-lora
 
-use_4bit: true          # QLoRA (requer Linux + GPU CUDA)
+use_4bit: true          # QLoRA (requires Linux + CUDA GPU)
 max_seq_length: 512
 val_split: 0.1
 seed: 42

@@ -1,6 +1,6 @@
-"""Treino supervisionado (SFT) com LoRA/QLoRA.
+"""Supervised fine-tuning (SFT) with LoRA/QLoRA.
 
-Uso:
+Usage:
     python -m finetune.train --config configs/tinyllama-lora.yaml
 """
 
@@ -11,14 +11,19 @@ import argparse
 from finetune.config import load_config
 from finetune.data import format_example, load_jsonl
 
+MIN_RECORDS_FOR_EVAL = 10  # below this, a validation split is too noisy to be useful
+
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Fine-tuning LoRA/QLoRA")
+    parser = argparse.ArgumentParser(description="LoRA/QLoRA fine-tuning")
     parser.add_argument("--config", required=True)
     args = parser.parse_args()
     cfg = load_config(args.config)
 
-    # Imports pesados ficam aqui para manter config/data testáveis sem GPU.
+    # Validate data BEFORE downloading gigabytes of model weights.
+    records = load_jsonl(cfg.dataset_path)
+
+    # Heavy imports live here so config/data stay testable without a GPU.
     import torch
     from datasets import Dataset
     from peft import LoraConfig, prepare_model_for_kbit_training
@@ -26,6 +31,10 @@ def main() -> None:
     from trl import SFTConfig, SFTTrainer
 
     set_seed(cfg.seed)
+    has_cuda = torch.cuda.is_available()
+    if cfg.use_4bit and not has_cuda:
+        raise SystemExit("use_4bit=true requires a CUDA GPU. Set use_4bit: false to run on CPU.")
+
     tokenizer = AutoTokenizer.from_pretrained(cfg.model_name)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
@@ -34,24 +43,22 @@ def main() -> None:
     if cfg.use_4bit:
         quant = BitsAndBytesConfig(
             load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
+            bnb_4bit_quant_type="nf4",  # NF4 matches the normal distribution of weights
             bnb_4bit_compute_dtype=torch.bfloat16,
-            bnb_4bit_use_double_quant=True,
+            bnb_4bit_use_double_quant=True,  # also quantizes the quantization constants
         )
     model = AutoModelForCausalLM.from_pretrained(
         cfg.model_name,
         quantization_config=quant,
-        torch_dtype=torch.bfloat16 if torch.cuda.is_available() else torch.float32,
-        device_map="auto" if torch.cuda.is_available() else None,
+        torch_dtype=torch.bfloat16 if has_cuda else torch.float32,
+        device_map="auto" if has_cuda else None,
     )
     if cfg.use_4bit:
         model = prepare_model_for_kbit_training(model)
 
-    records = load_jsonl(cfg.dataset_path)
-    texts = [{"text": format_example(r, tokenizer.eos_token)} for r in records]
-    ds = Dataset.from_list(texts)
+    ds = Dataset.from_list([{"text": format_example(r, tokenizer.eos_token)} for r in records])
     eval_ds = None
-    if cfg.val_split > 0 and len(ds) >= 10:
+    if cfg.val_split > 0 and len(ds) >= MIN_RECORDS_FOR_EVAL:
         split = ds.train_test_split(test_size=cfg.val_split, seed=cfg.seed)
         ds, eval_ds = split["train"], split["test"]
 
@@ -75,7 +82,7 @@ def main() -> None:
         lr_scheduler_type="cosine",
         eval_strategy="epoch" if eval_ds is not None else "no",
         save_strategy="epoch",
-        bf16=torch.cuda.is_available(),
+        bf16=has_cuda,
         max_seq_length=cfg.max_seq_length,
         dataset_text_field="text",
         report_to="none",
@@ -93,7 +100,7 @@ def main() -> None:
     trainer.train()
     trainer.save_model(cfg.output_dir)
     tokenizer.save_pretrained(cfg.output_dir)
-    print(f"Adapter LoRA salvo em {cfg.output_dir}")
+    print(f"LoRA adapter saved to {cfg.output_dir}")
 
 
 if __name__ == "__main__":

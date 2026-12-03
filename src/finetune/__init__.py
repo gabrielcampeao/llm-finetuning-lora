@@ -1,3 +1,3 @@
-"""Pipeline de fine-tuning de LLMs com LoRA/QLoRA."""
+"""LLM fine-tuning pipeline with LoRA/QLoRA."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

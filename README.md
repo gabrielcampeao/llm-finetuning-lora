@@ -1,8 +1,8 @@
 <div align="center">
 
-# 🧠 LLM Fine-Tuning com LoRA / QLoRA
+# 🧠 LLM Fine-Tuning with LoRA / QLoRA
 
-**Pipeline enxuto e reproduzível para especializar Large Language Models em tarefas do seu domínio.**
+**A lean, reproducible pipeline to specialize Large Language Models for your own domain, with the reasoning behind every design choice.**
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -13,96 +13,103 @@
 ![CI](https://github.com/gabrielcampeao/llm-finetuning-lora/actions/workflows/ci.yml/badge.svg)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)
-![Status](https://img.shields.io/badge/status-ativo-success)
+![Tests](https://img.shields.io/badge/tests-19%20passing-brightgreen)
+![Status](https://img.shields.io/badge/status-active-success)
 
 </div>
 
 ---
 
-## 📑 Sumário
+## 📑 Table of Contents
 
-- [O que é Fine-Tuning?](#-o-que-é-fine-tuning)
-- [LoRA e QLoRA](#-lora-e-qlora-por-que-usar)
-- [Arquitetura do pipeline](#-arquitetura-do-pipeline)
-- [Estrutura do projeto](#-estrutura-do-projeto)
-- [Como executar](#-como-executar)
-- [Exemplo prático: assistente de suporte](#-exemplo-prático-assistente-de-suporte)
-- [Hiperparâmetros](#-hiperparâmetros-principais)
-- [Testes e qualidade](#-testes-e-qualidade)
+- [What is fine-tuning?](#-what-is-fine-tuning)
+- [LoRA and QLoRA](#-lora-and-qlora)
+- [Pipeline architecture](#-pipeline-architecture)
+- [Project structure](#-project-structure)
+- [Quick start](#-quick-start)
+- [Worked example: customer-support assistant](#-worked-example-customer-support-assistant)
+- [Hyperparameters](#-hyperparameters)
+- [FAQ: why was it built this way?](#-faq-why-was-it-built-this-way)
+- [Testing and quality](#-testing-and-quality)
 - [Roadmap](#-roadmap)
 
 ---
 
-## 📘 O que é Fine-Tuning?
+## 📘 What is fine-tuning?
 
-Um LLM pré-treinado (Llama, Mistral, TinyLlama...) aprendeu linguagem geral a partir de trilhões de tokens. **Fine-tuning** é continuar esse treino com um conjunto **pequeno e específico** de exemplos, para que o modelo:
+A pre-trained LLM (Llama, Mistral, TinyLlama...) learned general language from trillions of tokens. **Fine-tuning** continues that training on a **small, task-specific** dataset so the model:
 
-| Objetivo | Exemplo |
+| Goal | Example |
 |---|---|
-| Aprender um **domínio** | jurídico, médico, suporte de e-commerce |
-| Seguir um **formato** | respostas em JSON, tom formal, classificação |
-| Adotar um **comportamento** | responder em PT-BR, ser conciso, citar políticas da empresa |
+| Learns a **domain** | legal, medical, e-commerce support |
+| Follows a **format** | JSON output, one-word labels, fixed templates |
+| Adopts a **behavior** | concise answers, company tone, company policies |
 
-> **Fine-tuning × RAG:** RAG injeta *conhecimento* em tempo de consulta; fine-tuning muda o *comportamento/estilo* do modelo. Em produção, os dois costumam ser combinados.
+> **Fine-tuning vs. RAG:** RAG injects *knowledge* at query time; fine-tuning changes the model's *behavior*. Production systems often combine both.
 
-O fine-tuning completo atualiza **todos** os bilhões de pesos — caro, lento e exige várias GPUs. Por isso usamos **PEFT** (*Parameter-Efficient Fine-Tuning*).
+Full fine-tuning updates **every** weight, which is slow and expensive and needs several GPUs. This project uses **PEFT** (*Parameter-Efficient Fine-Tuning*) instead.
 
-## ⚡ LoRA e QLoRA: por que usar
+## ⚡ LoRA and QLoRA
 
-**LoRA (Low-Rank Adaptation)** congela os pesos originais `W` e treina apenas duas matrizes pequenas `A` e `B`:
+**LoRA (Low-Rank Adaptation)** freezes the original weights `W` and trains two small matrices `A` and `B`:
 
 ```
-W' = W + ΔW = W + (α / r) · B · A        onde  B ∈ ℝ^(d×r),  A ∈ ℝ^(r×k),  r ≪ d
+W' = W + ΔW = W + (α / r) · B · A        where  B ∈ ℝ^(d×r),  A ∈ ℝ^(r×k),  r ≪ d
 ```
 
-- Treina **< 1 %** dos parâmetros.
-- O resultado é um *adapter* de poucos MB, que pode ser trocado ou fundido ao modelo base.
+- Trains **< 1 %** of parameters.
+- Produces a small *adapter* (MBs) that can be swapped or merged into the base model.
 
-**QLoRA** carrega o modelo base quantizado em **4 bits (NF4)** e treina LoRA por cima, reduzindo a memória em ~4×.
+**QLoRA** loads the frozen base model in **4-bit (NF4)** and trains LoRA on top, cutting memory by ~4×.
 
-| Método | Parâmetros treinados | VRAM (modelo 7B) | Tamanho do artefato |
+| Method | Trained params | VRAM (7B model) | Artifact size |
 |---|---|---|---|
 | Full fine-tuning | 100 % | ~80 GB+ | ~14 GB |
-| LoRA (bf16) | ~0,5 % | ~16–20 GB | ~30 MB |
-| **QLoRA (4-bit)** | ~0,5 % | **~6–10 GB** | ~30 MB |
+| LoRA (bf16) | ~0.5 % | ~16–20 GB | ~30 MB |
+| **QLoRA (4-bit)** | ~0.5 % | **~6–10 GB** | ~30 MB |
 
-## 🏗 Arquitetura do pipeline
+## 🏗 Pipeline architecture
 
 ```mermaid
 flowchart LR
-    A[📄 Dataset JSONL<br/>instruction / input / output] --> B[🧹 Validação e<br/>formatação do prompt]
-    B --> C[🔤 Tokenização]
-    D[🤖 Modelo base<br/>HF Hub] --> E{use_4bit?}
-    E -- sim --> F[Quantização NF4<br/>bitsandbytes]
-    E -- não --> G[bf16 / fp32]
-    F --> H[➕ Injeção LoRA<br/>PEFT]
+    A[📄 JSONL dataset<br/>instruction / input / output] --> B[🧹 Validation +<br/>prompt template]
+    B --> C[🔤 Tokenization]
+    D[🤖 Base model<br/>HF Hub] --> E{use_4bit?}
+    E -- yes --> F[NF4 quantization<br/>bitsandbytes]
+    E -- no --> G[bf16 / fp32]
+    F --> H[➕ LoRA injection<br/>PEFT]
     G --> H
     C --> I[🏋 SFTTrainer<br/>TRL]
     H --> I
-    I --> J[💾 Adapter LoRA]
-    J --> K[🔮 Inferência<br/>ou merge]
+    I --> J[💾 LoRA adapter]
+    J --> K[🔮 Inference / merge]
+    J --> L[📊 Evaluation<br/>base vs. fine-tuned]
 ```
 
-## 📂 Estrutura do projeto
+## 📂 Project structure
 
 ```
 llm-finetuning-lora/
 ├── configs/
-│   └── tinyllama-lora.yaml     # hiperparâmetros do experimento
+│   └── tinyllama-lora.yaml     # experiment hyperparameters
 ├── data/
-│   └── exemplo_suporte.jsonl   # dataset de exemplo (PT-BR)
+│   └── support_sample.jsonl    # sample dataset (20 records)
+├── docs/
+│   └── DESIGN.md               # design decisions and their rationale
 ├── src/finetune/
-│   ├── config.py               # carga e validação do YAML
-│   ├── data.py                 # leitura JSONL + template de prompt
-│   ├── train.py                # treino SFT com LoRA/QLoRA
-│   └── infer.py                # inferência com o adapter
-├── tests/                      # testes unitários (sem GPU)
-└── .github/workflows/ci.yml    # lint + testes no CI
+│   ├── config.py               # YAML loading + validation
+│   ├── data.py                 # JSONL loading, prompt template, validation CLI
+│   ├── train.py                # SFT training with LoRA/QLoRA
+│   ├── infer.py                # generation with the adapter
+│   ├── evaluate.py             # base vs. fine-tuned comparison
+│   └── metrics.py              # exact match + token F1
+├── tests/                      # unit tests (no GPU needed)
+└── .github/workflows/ci.yml    # lint + tests on every push
 ```
 
-## 🚀 Como executar
+## 🚀 Quick start
 
-**Pré-requisitos:** Python 3.10+, GPU NVIDIA com CUDA (QLoRA requer Linux/WSL2). Para testar em CPU, use `use_4bit: false`.
+**Requirements:** Python 3.10+, an NVIDIA GPU with CUDA (QLoRA requires Linux/WSL2). For CPU-only runs set `use_4bit: false`.
 
 ```bash
 git clone https://github.com/gabrielcampeao/llm-finetuning-lora.git
@@ -112,65 +119,133 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 export PYTHONPATH=src
 
-# 1) Treinar
+# 1) Validate the dataset (milliseconds, no GPU)
+python -m finetune.data data/support_sample.jsonl
+
+# 2) Train
 python -m finetune.train --config configs/tinyllama-lora.yaml
 
-# 2) Usar o modelo ajustado
+# 3) Try the fine-tuned model
 python -m finetune.infer \
   --base TinyLlama/TinyLlama-1.1B-Chat-v1.0 \
-  --adapter outputs/tinyllama-suporte-lora \
-  --instruction "Posso cancelar um pedido?" \
-  --input "Pedido #50001, status: em separação"
+  --adapter outputs/tinyllama-support-lora \
+  --instruction "Can I cancel an order?" \
+  --input "Order #50001, status: picking"
+
+# 4) Measure the gain: base vs. fine-tuned
+python -m finetune.evaluate \
+  --base TinyLlama/TinyLlama-1.1B-Chat-v1.0 \
+  --adapter outputs/tinyllama-support-lora \
+  --data data/support_sample.jsonl
 ```
 
-> 💡 Sem GPU local? Rode no **Google Colab** (T4 gratuita) clonando o repositório numa célula.
+> 💡 No local GPU? Run it on **Google Colab** (free T4) by cloning the repository in a cell.
 
-## 🛒 Exemplo prático: assistente de suporte
+## 🛒 Worked example: customer-support assistant
 
-Cenário: uma loja quer um modelo que responda clientes **no tom e com as políticas da empresa**.
+**Scenario:** an online store wants a model that answers customers **in its own tone and following its own policies**.
 
-**1. Dados** — cada linha de `data/exemplo_suporte.jsonl`:
+**1. Data:** each line of `data/support_sample.jsonl`:
 
 ```json
-{"instruction": "Posso cancelar um pedido?",
- "input": "Pedido #48213, status: em separação",
- "output": "Sim. Pedidos em separação podem ser cancelados em Meus Pedidos > Cancelar. O estorno ocorre em até 7 dias úteis."}
+{"instruction": "Can I cancel an order?",
+ "input": "Order #48213, status: picking",
+ "output": "Yes. Orders in picking can be cancelled under My Orders > Cancel. The refund is issued within 7 business days."}
 ```
 
-**2. Template** — o exemplo vira o texto que o modelo aprende a completar:
+The dataset mixes four task types on purpose (FAQ answers, sentiment classification, complaint summarization, order-number extraction), so one adapter learns several behaviors.
+
+**2. Template:** each record becomes the text the model learns to complete:
 
 ```text
-### Instrução:
-Posso cancelar um pedido?
+### Instruction:
+Can I cancel an order?
 
-### Contexto:
-Pedido #48213, status: em separação
+### Input:
+Order #48213, status: picking
 
-### Resposta:
-Sim. Pedidos em separação podem ser cancelados em Meus Pedidos > Cancelar. ...</s>
+### Response:
+Yes. Orders in picking can be cancelled under My Orders > Cancel. ...</s>
 ```
 
-**3. Resultado esperado** (ilustrativo):
+The trailing `</s>` (EOS) teaches the model **where to stop**.
 
-| Pergunta | Modelo base | Após fine-tuning |
+**3. Expected behavior** (illustrative):
+
+| Prompt | Base model | After fine-tuning |
 |---|---|---|
-| "Quais formas de pagamento?" | Resposta genérica, em inglês ou sem relação com a loja | "Aceitamos Pix, cartão de crédito em até 12x e boleto bancário." |
-| "Classifique: *produto veio errado de novo*" | Texto longo explicando sentimentos | "Negativo" |
+| "Which payment methods do you accept?" | Generic answer unrelated to the store | "We accept credit cards (up to 12 installments), debit cards, PayPal and bank transfer." |
+| "Classify: *third time I received the wrong item*" | A paragraph about emotions | "Negative" |
+| "Extract the order number: *my order 77123 hasn't arrived*" | Rephrases the message | "77123" |
 
-> ⚠️ O dataset de exemplo tem 10 registros apenas para demonstrar o fluxo. Em um caso real, use **centenas a milhares** de exemplos revisados.
+**4. Evaluation output format:**
 
-## 🎛 Hiperparâmetros principais
+```
+model         exact_match    token_f1
+base                0.xxx       0.xxx
+fine-tuned          0.xxx       0.xxx
+```
 
-| Parâmetro | Valor | Efeito |
+> ⚠️ The 20-record sample only demonstrates the workflow. Real projects need **hundreds to thousands** of reviewed examples and a **held-out** test set that was not used for training.
+
+## 🎛 Hyperparameters
+
+| Parameter | Value | Effect |
 |---|---|---|
-| `lora.r` | 16 | Rank das matrizes; maior = mais capacidade e memória |
-| `lora.alpha` | 32 | Escala do ajuste (regra prática: `2 × r`) |
-| `lora.target_modules` | `q,k,v,o_proj` | Camadas de atenção que recebem LoRA |
-| `learning_rate` | 2e-4 | Típico para LoRA (bem maior que no full FT) |
-| `gradient_accumulation_steps` | 4 | Batch efetivo = `batch_size × 4` |
-| `use_4bit` | true | Ativa QLoRA |
+| `lora.r` | 16 | Adapter rank: higher means more capacity and more memory |
+| `lora.alpha` | 32 | Update scale (`alpha / r`); rule of thumb `2 × r` |
+| `lora.target_modules` | `q,k,v,o_proj` | Attention layers that receive LoRA |
+| `learning_rate` | 2e-4 | Typical for LoRA (much higher than full FT) |
+| `gradient_accumulation_steps` | 4 | Effective batch = `batch_size × 4` |
+| `use_4bit` | true | Enables QLoRA |
 
-## ✅ Testes e qualidade
+## ❓ FAQ: why was it built this way?
+
+Short answers below. The full reasoning, with alternatives and trade-offs, is in [`docs/DESIGN.md`](docs/DESIGN.md).
+
+<details>
+<summary><b>Why LoRA instead of full fine-tuning?</b></summary>
+
+LoRA trains under 1 % of the weights, fits on one consumer GPU and produces an adapter of a few MB instead of a 14 GB checkpoint. The base model stays frozen, which reduces catastrophic forgetting, and the adapter can be merged in for zero inference overhead.
+</details>
+
+<details>
+<summary><b>Why QLoRA by default?</b></summary>
+
+4-bit NF4 quantization cuts the base model's memory ~4× with quality close to 16-bit LoRA. It is a config switch because `bitsandbytes` needs CUDA. Training stops with a clear error if 4-bit is requested without a GPU.
+</details>
+
+<details>
+<summary><b>Why validate the dataset before loading the model?</b></summary>
+
+Loading a model costs minutes and gigabytes. A broken line in the dataset should fail in milliseconds and give its line number. `train.py` validates the data before it imports PyTorch, and `python -m finetune.data` validates a file on its own.
+</details>
+
+<details>
+<summary><b>Why is torch imported inside functions?</b></summary>
+
+Config, data and metrics are pure Python. Lazy imports let CI test them with only `pytest`, `ruff` and `pyyaml`, in seconds on a CPU runner, with no 2 GB PyTorch install.
+</details>
+
+<details>
+<summary><b>Why does an unknown config key raise an error?</b></summary>
+
+A typo like `learning_rat:` would otherwise be ignored silently and waste a GPU run on default values. Failing fast is cheaper.
+</details>
+
+<details>
+<summary><b>Why greedy decoding in evaluation?</b></summary>
+
+Deterministic output means the base vs. fine-tuned difference comes from training, not from sampling randomness.
+</details>
+
+<details>
+<summary><b>When should I NOT fine-tune?</b></summary>
+
+When the problem is missing or changing **knowledge** (prices, docs, stock), use RAG. When a good prompt already solves it, keep the prompt. Fine-tune for consistent **behavior** at scale.
+</details>
+
+## ✅ Testing and quality
 
 ```bash
 pip install -r requirements-dev.txt
@@ -178,27 +253,28 @@ ruff check .
 pytest -q
 ```
 
-Os testes cobrem validação do dataset, template de prompt e configuração — rodam em segundos, sem GPU. O CI (GitHub Actions) executa lint e testes a cada push.
+19 unit tests cover the prompt template, dataset validation, config validation and evaluation metrics. They run in under a second with no GPU. GitHub Actions runs lint and tests on every push.
 
 ## 🗺 Roadmap
 
-- [ ] Avaliação automática (ROUGE / LLM-as-judge)
-- [ ] Rastreamento de experimentos (MLflow / W&B)
-- [ ] Exportação para GGUF (llama.cpp / Ollama)
-- [ ] Suporte a templates de chat nativos (`apply_chat_template`)
+- [ ] Chat-format datasets (`messages`) with `apply_chat_template`
+- [ ] Train only on response tokens (completion-only loss)
+- [ ] ROUGE / LLM-as-judge evaluation
+- [ ] Experiment tracking (MLflow / W&B)
+- [ ] GGUF export (llama.cpp / Ollama)
 
-## 📚 Referências
+## 📚 References
 
-- Hu et al., *LoRA: Low-Rank Adaptation of Large Language Models* (2021) — [arXiv:2106.09685](https://arxiv.org/abs/2106.09685)
-- Dettmers et al., *QLoRA: Efficient Finetuning of Quantized LLMs* (2023) — [arXiv:2305.14314](https://arxiv.org/abs/2305.14314)
+- Hu et al., *LoRA: Low-Rank Adaptation of Large Language Models* (2021): [arXiv:2106.09685](https://arxiv.org/abs/2106.09685)
+- Dettmers et al., *QLoRA: Efficient Finetuning of Quantized LLMs* (2023): [arXiv:2305.14314](https://arxiv.org/abs/2305.14314)
 - [Hugging Face PEFT](https://github.com/huggingface/peft) · [TRL](https://github.com/huggingface/trl)
 
-## 📄 Licença
+## 📄 License
 
-Distribuído sob a licença MIT. Veja [`LICENSE`](LICENSE).
+Distributed under the MIT License. See [`LICENSE`](LICENSE).
 
 ---
 
 <div align="center">
-Desenvolvido por <a href="https://github.com/gabrielcampeao">Gabriel Campeão</a>
+Built by <a href="https://github.com/gabrielcampeao">Gabriel Campeão</a>
 </div>

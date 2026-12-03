@@ -1,7 +1,7 @@
 [project]
 name = "llm-finetuning-lora"
-version = "0.1.0"
-description = "Pipeline de fine-tuning de LLMs com LoRA/QLoRA (Hugging Face)"
+version = "0.2.0"
+description = "LLM fine-tuning pipeline with LoRA/QLoRA (Hugging Face PEFT + TRL)"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 
