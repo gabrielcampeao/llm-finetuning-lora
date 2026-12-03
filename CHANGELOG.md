@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to this project are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [0.4.0] 2026-12-03
+
+### Added
+* Chat format datasets (`messages`, optional `system`), the same shape used by the
+  OpenAI fine tuning API and by Amazon Bedrock for Claude 3 Haiku
+* `quality.py`: dataset report, duplicate detection and train/test leakage check
+* `--test` and `--min-examples` options for the dataset CLI
+* Early stopping with `early_stopping_patience` and `early_stopping_threshold`
+* Property based tests (Hypothesis), CLI tests, chat format and early stopping
+  integration tests: 82 tests in total, 92 % coverage
+* Static type checking with mypy, a Makefile and pre-commit hooks
+* `docs/INDUSTRY.md` comparing this pipeline with OpenAI and Anthropic practice
+
+### Fixed
+* The test set shared an example with the training set (leakage)
+* Early stopping could never trigger on a slow plateau without a threshold
+
+## [0.3.0] 2026-12-03
+
+### Fixed
+* 12 bugs found in the first full test pass, documented in `docs/TESTING.md`
+
+### Added
+* Study guide, figures from a real training run, held out test set, evaluation CLI
+
+## [0.2.0] 2026-12-03
+
+### Changed
+* Project translated to English, design rationale documented
+
+## [0.1.0] 2026-12-03
+
+### Added
+* First version: LoRA and QLoRA training, inference, sample dataset

@@ -18,3 +18,15 @@
 {"instruction": "Extract the order number.", "input": "Hello, my order 77123 hasn't arrived, can you check?", "output": "77123"}
 {"instruction": "Extract the order number.", "input": "Regarding purchase #55402 from last week, I need an invoice.", "output": "55402"}
 {"instruction": "How do I change my delivery address?", "input": "Order #61200, status: processing", "output": "While the order is processing you can change the address under My Orders > Edit address. After shipping, address changes are no longer possible."}
+{"instruction": "Classify the sentiment of the message.", "input": "Customer service solved my problem in five minutes. Amazing!", "output": "Positive"}
+{"instruction": "Classify the sentiment of the message.", "input": "Still waiting for a refund after three weeks.", "output": "Negative"}
+{"instruction": "Classify the sentiment of the message.", "input": "I'd like to update my phone number.", "output": "Neutral"}
+{"instruction": "Extract the order number.", "input": "Order no. 33019 shows delivered but I got nothing.", "output": "33019"}
+{"instruction": "Extract the order number.", "input": "Can I add an item to #80455 before it ships?", "output": "80455"}
+{"instruction": "Summarize the customer complaint.", "input": "I was charged twice for the same order and the app keeps crashing when I try to see my receipts.", "output": "Duplicate charge and app crash when opening receipts. Priority: high."}
+{"instruction": "Summarize the customer complaint.", "input": "The color of the sofa is slightly darker than in the photos, but I'll keep it.", "output": "Minor color difference from product photos; customer keeps the item. Priority: low."}
+{"instruction": "Is there a student discount?", "input": "", "output": "Yes. Verified students get 10% off full price items after confirming their status in Account > Discounts."}
+{"instruction": "How long does a refund take?", "input": "Paid by credit card", "output": "Card refunds are issued within 7 business days and may take up to two billing cycles to appear."}
+{"instruction": "How long does a refund take?", "input": "Paid by bank transfer", "output": "Bank transfer refunds are sent within 3 business days to the original account."}
+{"instruction": "Write a polite reply to the customer.", "input": "Customer says the delivery driver was rude.", "output": "Hi! We're sorry about that experience; it's not the service we expect from our partners. We've shared your feedback with the carrier and will follow up with you."}
+{"instruction": "Can I change the size of an item I ordered?", "input": "Order #64410, status: shipped", "output": "Once shipped the order can't be changed, but size exchanges are free within 30 days under My Orders > Exchange."}

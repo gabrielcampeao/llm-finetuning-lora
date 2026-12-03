@@ -66,7 +66,9 @@ def loss_curve(history_path: Path, out: Path) -> None:
         fontsize=13,
         fontweight="bold",
     )
-    ax.legend(frameon=False, loc="upper right")
+    lo, hi = ax.get_ylim()
+    ax.set_ylim(lo, hi + (hi - lo) * 0.25)  # headroom so the legend never covers data
+    ax.legend(frameon=False, loc="upper left", ncol=2)
     fig.tight_layout()
     fig.savefig(out / "loss_curve.png")
     plt.close(fig)

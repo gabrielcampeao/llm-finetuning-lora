@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, fields
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -29,6 +30,8 @@ class TrainingSettings:
     learning_rate: float = 2e-4
     warmup_ratio: float = 0.03
     logging_steps: int = 10
+    early_stopping_patience: int = 0  # 0 = off; else stop after N epochs without improvement
+    early_stopping_threshold: float = 0.01  # smaller drops in eval loss count as no improvement
 
 
 @dataclass
@@ -54,11 +57,15 @@ class Config:
             raise ValueError("max_seq_length is too small (< 16).")
         if self.training.learning_rate <= 0:
             raise ValueError("learning_rate must be positive.")
+        if self.training.early_stopping_threshold < 0:
+            raise ValueError("early_stopping_threshold must not be negative.")
+        if self.training.early_stopping_patience < 0:
+            raise ValueError("early_stopping_patience must be 0 (off) or positive.")
         if self.training.batch_size <= 0 or self.training.epochs <= 0:
             raise ValueError("batch_size and epochs must be positive.")
 
 
-def _coerce(obj: object, prefix: str) -> None:
+def _coerce(obj: Any, prefix: str) -> None:
     """Convert numeric fields to their declared type, in place.
 
     YAML 1.1 (used by PyYAML) reads `2e-4` without a dot as the *string* "2e-4",
@@ -68,8 +75,10 @@ def _coerce(obj: object, prefix: str) -> None:
     for f in fields(obj):
         value = getattr(obj, f.name)
         kind = {"int": int, "float": float, "bool": bool}.get(str(f.type))
-        if kind is None or isinstance(value, kind) and not (
-            kind is int and isinstance(value, bool)
+        if (
+            kind is None
+            or isinstance(value, kind)
+            and not (kind is int and isinstance(value, bool))
         ):
             continue
         try:
@@ -77,9 +86,7 @@ def _coerce(obj: object, prefix: str) -> None:
                 raise ValueError
             setattr(obj, f.name, kind(float(value)) if kind is int else kind(value))
         except (TypeError, ValueError):
-            raise ValueError(
-                f"{prefix}{f.name} must be {kind.__name__}, got {value!r}."
-            ) from None
+            raise ValueError(f"{prefix}{f.name} must be {kind.__name__}, got {value!r}.") from None
 
 
 def load_config(path: str | Path) -> Config:

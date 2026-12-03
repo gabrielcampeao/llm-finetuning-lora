@@ -11,8 +11,8 @@
 ![TRL](https://img.shields.io/badge/TRL-SFTTrainer-FF6F00?style=for-the-badge)
 
 ![CI](https://github.com/gabrielcampeao/llm-finetuning-lora/actions/workflows/ci.yml/badge.svg)
-![Tests](https://img.shields.io/badge/tests-40%20passing-brightgreen)
-![Coverage](https://img.shields.io/badge/coverage-90%25-brightgreen)
+![Tests](https://img.shields.io/badge/tests-82%20passing-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-92%25-brightgreen)
 ![Ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -33,7 +33,7 @@ CPU, about one minute), not from illustrations.
 </table>
 
 On questions the model **never saw during training**, exact match went from **0.17 to
-0.50** and token F1 from **0.29 to 0.65**, while only **1.35 % of the weights** were trained.
+0.50** and token F1 from **0.26 to 0.61**, while only **1.35 % of the weights** were trained.
 
 ## Where to start
 
@@ -41,7 +41,8 @@ On questions the model **never saw during training**, exact match went from **0.
 |---|---|
 | Understand fine tuning, LoRA and QLoRA from scratch | 📘 [Study guide](docs/STUDY_GUIDE.md) |
 | Know *why* each decision was made | 🧭 [Design decisions](docs/DESIGN.md) |
-| See how it was tested and the 12 bugs that were found | 🧪 [Testing report](docs/TESTING.md) |
+| See how it was tested and the 14 bugs that were found | 🧪 [Testing report](docs/TESTING.md) |
+| Compare this with how OpenAI and Anthropic fine tune | 🏢 [Industry practice](docs/INDUSTRY.md) |
 | Just run it | ⬇️ [Quick start](#quick-start) |
 
 ## How it works
@@ -84,8 +85,8 @@ python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\
 pip install -r requirements.txt
 export PYTHONPATH=src                                  # Windows: set PYTHONPATH=src
 
-# 1. Check the data (milliseconds)
-python -m finetune.data data/support_sample.jsonl
+# 1. Check the data: format, size, duplicates, train/test leakage (milliseconds)
+python -m finetune.data data/support_sample.jsonl --test data/support_test.jsonl
 
 # 2. Train (CPU friendly config)
 python -m finetune.train --config configs/smollm-cpu.yaml
@@ -112,7 +113,7 @@ QLoRA on a 1.1B model.
 ## The example: a customer support assistant
 
 An online store wants a model that answers in its own tone and follows its own
-policies. `data/support_sample.jsonl` holds 20 examples covering four kinds of task:
+policies. `data/support_sample.jsonl` holds 32 examples (the minimum Amazon Bedrock accepts for Claude 3 Haiku) covering four kinds of task:
 
 | Task | Example input | Expected output |
 |---|---|---|
@@ -132,12 +133,14 @@ llm-finetuning-lora/
 │   ├── smollm-cpu.yaml        # 135M model, trains on a laptop CPU
 │   └── tinyllama-lora.yaml    # 1.1B model, QLoRA on a GPU
 ├── data/
-│   ├── support_sample.jsonl   # training data (20 examples)
+│   ├── support_sample.jsonl   # training data (32 examples)
+│   ├── support_chat_sample.jsonl  # same task in OpenAI / Bedrock chat format
 │   └── support_test.jsonl     # held out test data (6 examples)
 ├── docs/
 │   ├── STUDY_GUIDE.md         # concepts explained step by step
 │   ├── DESIGN.md              # why every decision was made
 │   ├── TESTING.md             # test strategy and bugs found
+│   ├── INDUSTRY.md            # how OpenAI and Anthropic do it
 │   └── images/                # charts and diagrams
 ├── scripts/make_figures.py    # rebuilds the charts from a real run
 ├── src/finetune/
@@ -146,26 +149,48 @@ llm-finetuning-lora/
 │   ├── train.py               # training with LoRA / QLoRA
 │   ├── infer.py               # generation with the adapter
 │   ├── evaluate.py            # base vs fine tuned comparison
-│   └── metrics.py             # exact match and token F1
-└── tests/                     # 40 tests: unit, edge case, end to end
+│   ├── metrics.py             # exact match and token F1
+│   └── quality.py             # size, duplicate and leakage checks
+└── tests/                     # 82 tests: unit, property based, CLI, end to end
 ```
+
+## Features
+
+| Feature | Why it matters |
+|---|---|
+| Instruction **and** chat (`messages`) datasets | Reuse data prepared for the OpenAI API or Amazon Bedrock without conversion |
+| Dataset checks before training | Catches format errors, duplicates and train/test leakage in milliseconds |
+| Completion only loss | The model is graded on answers, not on repeating the prompt |
+| Automatic precision (bf16, fp16, fp32) | Same config runs on an A100, a free Colab T4 or a laptop CPU |
+| Early stopping with a threshold | Stops on a real plateau and keeps the best checkpoint |
+| Held out evaluation with saved predictions | Honest numbers you can inspect line by line |
+| Version ranges with upper bounds | A new major library release can't silently break training |
 
 ## Testing
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q -m "not integration"      # fast, no PyTorch needed
-pytest -q --cov=finetune            # everything, including end to end training
+make check        # lint, format, types, dataset check, unit tests (seconds)
+make test-all     # everything, including end to end training (about a minute)
 ```
 
-CI runs two jobs on every push. The first does lint, data validation and unit tests
-in seconds. The second installs PyTorch and runs the full pipeline with a tiny model.
-The [testing report](docs/TESTING.md) walks through all 12 bugs the tests found and
+| Test layer | Count | What it proves |
+|---|---|---|
+| Unit and edge case | 59 | Each function handles normal and messy input |
+| Property based (Hypothesis) | 7 | Rules that must hold for *any* input, checked on hundreds of random cases |
+| Command line | 7 | The CLIs behave as a user would run them, exit codes included |
+| End to end | 9 | Training, saving, merging, generation, evaluation, chat data and early stopping work with a real (tiny) model |
+| Static types (mypy) | 8 files | Type errors are caught before running anything |
+
+CI runs two jobs on every push. The first does lint, format, type and dataset checks
+plus the fast tests in seconds. The second installs PyTorch and runs the full pipeline with a tiny model.
+The [testing report](docs/TESTING.md) walks through all 14 bugs the tests found and
 how each one was fixed.
 
 ## Roadmap
 
-* [ ] Chat format datasets with `apply_chat_template`
+* [ ] Multi turn chat datasets with `apply_chat_template`
+* [ ] Preference tuning with DPO (the step after SFT at both OpenAI and Anthropic)
 * [ ] ROUGE and LLM judge evaluation
 * [ ] Experiment tracking with MLflow or Weights & Biases
 * [ ] Export to GGUF for llama.cpp and Ollama

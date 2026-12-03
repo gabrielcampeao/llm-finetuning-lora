@@ -9,3 +9,6 @@ wandb/
 *.bin
 .pytest_cache/
 .ruff_cache/
+.hypothesis/
+.mypy_cache/
+.coverage

@@ -1,25 +1,84 @@
-"""Read the JSONL dataset and render it with an instruction (Alpaca-style) template.
+"""Load JSONL training data, validate it and render it with a prompt template.
 
-Run as a CLI to validate a dataset before spending GPU time:
-    python -m finetune.data data/support_sample.jsonl
+Two input formats are accepted, so data prepared for a hosted fine tuning service
+can be reused without conversion:
+
+* **Instruction format** (Alpaca): ``{"instruction", "input", "output"}``
+* **Chat format** (OpenAI and Amazon Bedrock style): ``{"messages": [...]}`` with an
+  optional ``system`` field or ``system`` role message
+
+Both are normalized into one internal record:
+``{"system", "instruction", "input", "output"}``.
+
+Run as a CLI to check a dataset before spending GPU time:
+    python -m finetune.data data/support_sample.jsonl --test data/support_test.jsonl
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
 
+from finetune.quality import dataset_report, find_leakage
+
+FIELDS = ("system", "instruction", "input", "output")
 REQUIRED_KEYS = ("instruction", "output")
 
+SYSTEM_BLOCK = "### System:\n{system}\n\n"
 PROMPT_WITH_INPUT = "### Instruction:\n{instruction}\n\n### Input:\n{input}\n\n### Response:\n"
 PROMPT_NO_INPUT = "### Instruction:\n{instruction}\n\n### Response:\n"
 
+STOP_MARKER = "\n###"
 
-def load_jsonl(path: str | Path) -> list[dict]:
-    """Load and validate records; errors point to the offending line number."""
+
+def _text(value: object) -> str:
+    """Normalize a field to text: a number like 77123 must be trained as "77123"."""
+    return "" if value is None else str(value)
+
+
+def _from_messages(rec: dict, lineno: int) -> dict[str, str]:
+    """Convert a single turn chat record into the internal record."""
+    messages = rec["messages"]
+    if not isinstance(messages, list) or not all(isinstance(m, dict) for m in messages):
+        raise ValueError(f"Line {lineno}: 'messages' must be a list of objects.")
+    system = _text(rec.get("system"))
+    turns = []
+    for m in messages:
+        role, content = m.get("role"), _text(m.get("content"))
+        if role == "system":
+            system = content
+        elif role in ("user", "assistant"):
+            turns.append((role, content))
+        else:
+            raise ValueError(f"Line {lineno}: unknown role {role!r}.")
+    if [r for r, _ in turns] != ["user", "assistant"]:
+        raise ValueError(
+            f"Line {lineno}: expected exactly one user turn followed by one assistant "
+            "turn (multi turn chats are not supported yet)."
+        )
+    return {"system": system, "instruction": turns[0][1], "input": "", "output": turns[1][1]}
+
+
+def parse_record(rec: object, lineno: int) -> dict[str, str]:
+    """Validate one decoded JSON line and return the internal record."""
+    if not isinstance(rec, dict):
+        raise ValueError(f"Line {lineno}: expected a JSON object, got {type(rec).__name__}.")
+    if "messages" in rec:
+        out = _from_messages(rec, lineno)
+    else:
+        out = {k: _text(rec.get(k)) for k in FIELDS}
+    missing = [k for k in REQUIRED_KEYS if not out[k].strip()]
+    if missing:
+        raise ValueError(f"Line {lineno}: missing fields {missing}.")
+    return out
+
+
+def load_jsonl(path: str | Path) -> list[dict[str, str]]:
+    """Load and validate every record; errors name the offending line."""
     records = []
-    with Path(path).open(encoding="utf-8-sig") as fh:  # -sig: tolerate a BOM
+    with Path(path).open(encoding="utf-8-sig") as fh:  # utf-8-sig tolerates a BOM
         for lineno, line in enumerate(fh, start=1):
             line = line.strip()
             if not line:
@@ -28,15 +87,7 @@ def load_jsonl(path: str | Path) -> list[dict]:
                 rec = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise ValueError(f"Line {lineno}: invalid JSON ({exc.msg}).") from exc
-            if not isinstance(rec, dict):
-                kind = type(rec).__name__
-                raise ValueError(f"Line {lineno}: expected a JSON object, got {kind}.")
-            # Normalize values to str: a number like 77123 must be trained as text "77123".
-            rec = {k: "" if v is None else str(v) for k, v in rec.items()}
-            missing = [k for k in REQUIRED_KEYS if not str(rec.get(k, "")).strip()]
-            if missing:
-                raise ValueError(f"Line {lineno}: missing fields {missing}.")
-            records.append(rec)
+            records.append(parse_record(rec, lineno))
     if not records:
         raise ValueError("Dataset is empty.")
     return records
@@ -44,12 +95,12 @@ def load_jsonl(path: str | Path) -> list[dict]:
 
 def build_prompt(record: dict) -> str:
     """Prompt without the answer (used at inference time)."""
-    if str(record.get("input", "")).strip():
-        return PROMPT_WITH_INPUT.format(instruction=record["instruction"], input=record["input"])
-    return PROMPT_NO_INPUT.format(instruction=record["instruction"])
-
-
-STOP_MARKER = "\n###"
+    head = SYSTEM_BLOCK.format(system=record["system"]) if record.get("system") else ""
+    if _text(record.get("input")).strip():
+        body = PROMPT_WITH_INPUT.format(instruction=record["instruction"], input=record["input"])
+    else:
+        body = PROMPT_NO_INPUT.format(instruction=record["instruction"])
+    return head + body
 
 
 def clean_generation(text: str) -> str:
@@ -64,7 +115,7 @@ def clean_generation(text: str) -> str:
 
 
 def to_prompt_completion(record: dict) -> dict[str, str]:
-    """Split a record into the two fields TRL expects for completion-only training.
+    """Split a record into the two fields TRL expects for completion only training.
 
     TRL tokenizes both fields together, sets the prompt labels to -100 (ignored by the
     loss) and appends the EOS token to the completion, so we must not add EOS here.
@@ -73,17 +124,30 @@ def to_prompt_completion(record: dict) -> dict[str, str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if len(args) != 1:
-        print("usage: python -m finetune.data <dataset.jsonl>", file=sys.stderr)
-        return 2
+    p = argparse.ArgumentParser(prog="python -m finetune.data", description="Check a dataset")
+    p.add_argument("train", help="training JSONL file")
+    p.add_argument("--test", help="held out JSONL file to check for leakage")
+    p.add_argument("--min-examples", type=int, default=32, help="warn below this size")
+    a = p.parse_args(argv)
+
     try:
-        records = load_jsonl(args[0])
+        train = load_jsonl(a.train)
+        test = load_jsonl(a.test) if a.test else []
     except (ValueError, OSError) as exc:
         print(f"INVALID: {exc}", file=sys.stderr)
         return 1
-    with_input = sum(1 for r in records if str(r.get("input", "")).strip())
-    print(f"OK: {len(records)} records ({with_input} with input).")
+
+    report = dataset_report(train, min_examples=a.min_examples)
+    print(report.summary())
+    for w in report.warnings:
+        print(f"WARNING: {w}")
+
+    if test:
+        leaked = find_leakage(train, test)
+        if leaked:
+            print(f"ERROR: {len(leaked)} test examples also appear in training: {leaked}")
+            return 1
+        print(f"OK: no overlap between {len(train)} training and {len(test)} test examples.")
     return 0
 
 

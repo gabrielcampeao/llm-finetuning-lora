@@ -25,3 +25,18 @@ def test_invalid_val_split(tmp_path):
 def test_unknown_key_fails_fast(tmp_path):
     with pytest.raises(ValueError, match="Invalid config"):
         load_config(_cfg(tmp_path, "learning_rat: 0.1\n"))
+
+
+def test_negative_early_stopping_rejected(tmp_path):
+    with pytest.raises(ValueError, match="early_stopping_patience"):
+        load_config(_cfg(tmp_path, "training:\n  early_stopping_patience: -1\n"))
+
+
+@pytest.mark.parametrize("path", ["configs/tinyllama-lora.yaml", "configs/smollm-cpu.yaml"])
+def test_every_shipped_config_is_valid(path):
+    load_config(path)
+
+
+def test_negative_early_stopping_threshold_rejected(tmp_path):
+    with pytest.raises(ValueError, match="early_stopping_threshold"):
+        load_config(_cfg(tmp_path, "training:\n  early_stopping_threshold: -0.1\n"))

@@ -159,7 +159,7 @@ This chart comes from the real run in this repository. Two things to notice:
    batch pushes it up and an easy one pulls it down. Look at the trend, not the
    individual points.
 2. **The orange line falls steadily and then flattens.** It is measured on examples
-   the model never trains on. Falling means real learning. Flattening near epoch 7
+   the model never trains on. Falling means real learning. Flattening near epoch 6
    means more epochs would add little, and might start to hurt.
 
 Training loss sits below validation loss. That's normal, since the model has seen
@@ -189,7 +189,8 @@ enough to promise a number. A real project needs hundreds of test examples.
 
 The full reasoning behind each choice is in [`DESIGN.md`](DESIGN.md), and every bug
 found during testing is explained in [`TESTING.md`](TESTING.md). Both are worth reading
-as case studies. Most of the bugs are the kind that show up in real ML projects.
+as case studies. To see how the same ideas look at OpenAI and Anthropic, read
+[`INDUSTRY.md`](INDUSTRY.md). Most of the bugs are the kind that show up in real ML projects.
 
 ## Glossary
 

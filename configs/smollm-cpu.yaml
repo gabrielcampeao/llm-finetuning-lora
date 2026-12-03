@@ -18,3 +18,4 @@ training:
   learning_rate: 2.0e-4
   warmup_ratio: 0.03
   logging_steps: 1
+  early_stopping_patience: 2

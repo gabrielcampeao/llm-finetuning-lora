@@ -85,9 +85,54 @@ def test_evaluate_cli_prints_both_models(trained_adapter, capsys, monkeypatch):
     monkeypatch.setattr(
         sys,
         "argv",
-        ["evaluate", "--base", TINY_MODEL, "--adapter", str(trained_adapter),
-         "--data", "data/support_test.jsonl", "--max-new-tokens", "4"],
+        [
+            "evaluate",
+            "--base",
+            TINY_MODEL,
+            "--adapter",
+            str(trained_adapter),
+            "--data",
+            "data/support_test.jsonl",
+            "--max-new-tokens",
+            "4",
+        ],
     )
     evaluate.main()
     out = capsys.readouterr().out
     assert "base" in out and "fine-tuned" in out
+
+
+def _train(tmp_path_factory, dataset, extra=""):
+    out = tmp_path_factory.mktemp("adapter")
+    cfg = tmp_path_factory.mktemp("cfg") / "c.yaml"
+    cfg.write_text(
+        f"model_name: {TINY_MODEL}\ndataset_path: {dataset}\noutput_dir: {out.as_posix()}\n"
+        "use_4bit: false\nmax_seq_length: 128\nval_split: 0.2\n"
+        "lora:\n  r: 4\n  alpha: 8\n  target_modules: [q_proj, v_proj]\n"
+        "training:\n  epochs: 30\n  batch_size: 8\n  gradient_accumulation_steps: 1\n"
+        f"  learning_rate: 1e-3\n  logging_steps: 1\n{extra}",
+        encoding="utf-8",
+    )
+    from finetune import train
+
+    old = sys.argv
+    sys.argv = ["train", "--config", str(cfg)]
+    try:
+        train.main()
+    finally:
+        sys.argv = old
+    return out
+
+
+def test_training_on_chat_format(tmp_path_factory):
+    out = _train(tmp_path_factory, "data/support_chat_sample.jsonl")
+    assert (out / "adapter_model.safetensors").exists()
+
+
+def test_early_stopping_ends_before_max_epochs(tmp_path_factory):
+    # A random tiny model plateaus at once (eval loss drops ~0.0001 per epoch). With the
+    # default 0.01 threshold that counts as no improvement, so 30 epochs get cut short.
+    out = _train(tmp_path_factory, "data/support_sample.jsonl", "  early_stopping_patience: 1\n")
+    history = json.loads((out / "log_history.json").read_text(encoding="utf-8"))
+    last_epoch = max(h["epoch"] for h in history if "epoch" in h)
+    assert last_epoch < 30

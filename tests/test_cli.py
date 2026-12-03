@@ -1,0 +1,46 @@
+"""The command line entry points, run exactly as a user would run them."""
+
+import os
+import subprocess
+import sys
+
+import pytest
+
+ENV = {**os.environ, "PYTHONPATH": "src"}
+
+
+def run(*args):
+    return subprocess.run(
+        [sys.executable, "-m", *args], capture_output=True, text=True, env=ENV, check=False
+    )
+
+
+def test_data_cli_ok():
+    r = run("finetune.data", "data/support_sample.jsonl", "--test", "data/support_test.jsonl")
+    assert r.returncode == 0, r.stderr
+    assert "no overlap" in r.stdout
+
+
+def test_data_cli_missing_file():
+    r = run("finetune.data", "does/not/exist.jsonl")
+    assert r.returncode == 1
+    assert "INVALID" in r.stderr
+
+
+def test_data_cli_requires_argument():
+    assert run("finetune.data").returncode == 2
+
+
+@pytest.mark.parametrize("module", ["finetune.train", "finetune.infer", "finetune.evaluate"])
+def test_help_works_without_gpu_libraries(module):
+    r = run(module, "--help")
+    assert r.returncode == 0
+    assert "usage" in r.stdout.lower()
+
+
+def test_train_rejects_bad_config(tmp_path):
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("model_name: m\ndataset_path: d\noutput_dir: o\nlora:\n  r: 0\n", "utf-8")
+    r = run("finetune.train", "--config", str(bad))
+    assert r.returncode != 0
+    assert "lora.r" in r.stderr

@@ -1,0 +1,20 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.4
+    hooks:
+      - id: ruff
+      - id: ruff-format
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: mypy
+        language: system
+        pass_filenames: false
+        types: [python]
+      - id: dataset-check
+        name: dataset check
+        entry: env PYTHONPATH=src python -m finetune.data data/support_sample.jsonl --test data/support_test.jsonl
+        language: system
+        pass_filenames: false
+        files: ^data/

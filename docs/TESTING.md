@@ -13,14 +13,17 @@ The project went through four layers of testing, from cheapest to most realistic
 | Unit tests | Prompt template, data validation, config parsing, metrics, helpers | `pytest` | No |
 | Edge case tests | Inputs real users produce by accident (BOM, wrong types, odd YAML) | `pytest` | No |
 | Integration tests | The full path: train, save, load, generate, evaluate | `pytest -m integration` with a tiny random Llama | No |
+| Property based tests | Rules that must hold for any input (bounds, symmetry, idempotence) | `hypothesis` | No |
+| CLI tests | Commands run in a real subprocess, exit codes included | `subprocess` + `pytest` | No |
+| Static typing | Type errors across the package | `mypy` | No |
 | Real training run | That the model actually learns something useful | SmolLM2 135M on CPU, 8 epochs | No |
 
 Final numbers on 2026-12-03:
 
-* **40 tests**, all passing
-* **90 % line coverage** of `src/finetune`
-* Real run: validation loss went from **3.97 to 3.43**, and on the held out test set
-  exact match rose from **0.17 to 0.50** and token F1 from **0.29 to 0.65**
+* **82 tests**, all passing, plus `mypy` with no type errors
+* **92 % line coverage** of `src/finetune`
+* Real run: validation loss went from **3.85 to 3.55**, and on the held out test set
+  exact match rose from **0.17 to 0.50** and token F1 from **0.26 to 0.61**
 
 ![Loss curve](images/loss_curve.png)
 
@@ -147,11 +150,38 @@ so the test passed no matter what.
 actually loaded. A test that can't fail gives you false confidence, which is worse
 than having no test.
 
+### Bug 13. The test set leaked into training
+
+**What happened.** The new leakage check, modeled on OpenAI's rule that the same data
+should not be in both the training and validation files, failed on this repository's
+own data: `ERROR: 1 test examples also appear in training: [6]`. The test question "How
+do I talk to a human agent?" was copied word for word from the training set.
+
+**Why it matters.** The model had already seen that answer, so getting it right
+measured memory, not skill. The evaluation numbers were slightly inflated.
+
+**Fix.** The example was replaced by a new question, the check runs in CI, and a test
+asserts the shipped files never overlap. The numbers above come from the clean split.
+
+### Bug 14. Early stopping that never stops
+
+**What happened.** A test expected early stopping to end a 30 epoch run on a model
+that had clearly stopped learning. It ran all 30 epochs.
+
+**Why.** Printing the validation loss showed `10.3623, 10.3622, 10.3621...`. It kept
+falling by about 0.0001 per epoch. With no threshold, every tiny drop counts as
+"improvement", so the patience counter keeps resetting.
+
+**Fix.** A new `early_stopping_threshold` setting (default 0.01): smaller drops count as
+no improvement. The test now passes for the right reason. The failing test was
+right and the design was wrong, which is exactly why the test was worth writing.
+
 ## Running the tests yourself
 
 ```bash
 pip install -r requirements-dev.txt
 pytest -q -m "not integration"          # fast, no torch needed
+mypy                                    # static types
 
 pip install -r requirements.txt
 pytest -q --cov=finetune                # everything, with coverage

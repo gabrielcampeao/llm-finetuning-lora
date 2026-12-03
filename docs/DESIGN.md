@@ -131,7 +131,40 @@ the roadmap.
 on a laptop CPU. It's what produced the charts in this repository, so anyone can
 reproduce them.
 
-## 17. What is deliberately left out?
+## 17. Why accept the chat `messages` format too?
+
+The OpenAI fine tuning API and Amazon Bedrock (for Claude 3 Haiku) both take JSONL with
+a `messages` list, and Bedrock also allows a top level `system` field. Accepting both
+shapes means data prepared for either service can be trained here unchanged. Both
+formats become the same internal record, so everything downstream stays simple. Multi
+turn chats are rejected with a clear message rather than half supported. See
+[INDUSTRY.md](INDUSTRY.md).
+
+## 18. Why check duplicates, size and leakage before training?
+
+Hosted services run the same kind of checks. OpenAI asks that training and validation
+files never share data, and Bedrock rejects Claude datasets under 32 lines. A leaked
+test example inflates the evaluation, duplicates make the model overweight a few
+answers, and a tiny dataset rarely generalizes. The leakage check is a hard error
+because it corrupts the results. Size and duplicates are warnings, because small
+experiments are still useful.
+
+## 19. Why early stopping with a threshold?
+
+Early stopping saves compute and keeps the checkpoint with the lowest validation loss,
+not just the last one. Bedrock offers it whenever a validation set is supplied. A
+threshold is required for it to work in practice: a plateau that still improves by
+0.0001 per epoch would otherwise never trigger it (bug 14 in [TESTING.md](TESTING.md)).
+
+## 20. Why property based tests and mypy?
+
+Example tests check the cases you thought of. Property tests check rules that must
+hold for **every** input ("F1 is always between 0 and 1", "cleaned output never
+contains the template marker"), and Hypothesis searches hundreds of random strings
+for a counterexample. mypy catches type mistakes, such as passing a list where a
+config object is expected, before any code runs.
+
+## 21. What is deliberately left out?
 
 * Multi GPU training (DeepSpeed, FSDP): not needed for adapters on models up to 8B.
 * Experiment tracking servers: switching `report_to` to `wandb` or `mlflow` is one line.

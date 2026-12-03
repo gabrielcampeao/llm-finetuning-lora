@@ -19,7 +19,10 @@ jobs:
           python-version: "3.11"
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
-      - run: python -m finetune.data data/support_sample.jsonl
+      - run: ruff format --check .
+      - run: mypy
+      - name: Dataset check (format, size, duplicates, leakage)
+        run: python -m finetune.data data/support_sample.jsonl --test data/support_test.jsonl
         env:
           PYTHONPATH: src
       - run: pytest -q -m "not integration"

@@ -65,7 +65,14 @@ def main() -> None:
     import torch
     from datasets import Dataset
     from peft import LoraConfig, prepare_model_for_kbit_training
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, set_seed
+    from transformers import (
+        AutoModelForCausalLM,
+        AutoTokenizer,
+        BitsAndBytesConfig,
+        EarlyStoppingCallback,
+        TrainerCallback,
+        set_seed,
+    )
     from trl import SFTConfig, SFTTrainer
 
     set_seed(cfg.seed)
@@ -124,6 +131,11 @@ def main() -> None:
         task_type="CAUSAL_LM",
     )
     t = cfg.training
+    # Early stopping (offered by hosted services too) needs a validation set and keeps
+    # the checkpoint with the lowest validation loss instead of the last one. The
+    # threshold matters: without it a plateau that still drops by 0.0001 per epoch
+    # counts as "improving" forever and training never stops.
+    early_stop = eval_ds is not None and t.early_stopping_patience > 0
     sft_args = SFTConfig(
         output_dir=cfg.output_dir,
         num_train_epochs=t.epochs,
@@ -141,6 +153,14 @@ def main() -> None:
         completion_only_loss=True,
         report_to="none",
         seed=cfg.seed,
+        load_best_model_at_end=early_stop,
+        metric_for_best_model="eval_loss" if early_stop else None,
+        greater_is_better=False if early_stop else None,
+    )
+    callbacks: list[TrainerCallback] = (
+        [EarlyStoppingCallback(t.early_stopping_patience, t.early_stopping_threshold)]
+        if early_stop
+        else []
     )
     trainer = SFTTrainer(
         model=model,
@@ -149,8 +169,9 @@ def main() -> None:
         eval_dataset=eval_ds,
         peft_config=lora,
         processing_class=tokenizer,
+        callbacks=callbacks,
     )
-    trainer.model.print_trainable_parameters()
+    trainer.model.print_trainable_parameters()  # type: ignore[union-attr,operator]
     trainer.train()
     trainer.save_model(cfg.output_dir)
     tokenizer.save_pretrained(cfg.output_dir)
