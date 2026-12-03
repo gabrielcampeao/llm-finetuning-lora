@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import argparse
 
-from finetune.data import build_prompt
+from finetune.data import build_prompt, clean_generation
 
 
 def load_model(base: str, adapter: str | None, merge: bool = False):
@@ -44,7 +44,8 @@ def generate(tok, model, record: dict, max_new_tokens: int = 200) -> str:
             do_sample=False,  # greedy decoding: deterministic, comparable runs
             pad_token_id=tok.eos_token_id,
         )
-    return tok.decode(out[0][inputs["input_ids"].shape[1] :], skip_special_tokens=True).strip()
+    new_tokens = out[0][inputs["input_ids"].shape[1] :]
+    return clean_generation(tok.decode(new_tokens, skip_special_tokens=True))
 
 
 def main() -> None:

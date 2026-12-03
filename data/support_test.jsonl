@@ -1,0 +1,6 @@
+{"instruction": "Classify the sentiment of the message.", "input": "Terrible packaging, the glass arrived broken.", "output": "Negative"}
+{"instruction": "Classify the sentiment of the message.", "input": "Loved it, will buy again!", "output": "Positive"}
+{"instruction": "Extract the order number.", "input": "Hi, order 90311 came without the charger.", "output": "90311"}
+{"instruction": "Extract the order number.", "input": "Could you resend the invoice for purchase #12877?", "output": "12877"}
+{"instruction": "Can I cancel an order?", "input": "Order #70002, status: picking", "output": "Yes. Orders in picking can be cancelled under My Orders > Cancel. The refund is issued within 7 business days."}
+{"instruction": "How do I talk to a human agent?", "input": "", "output": "Type 'agent' in the chat or call our support line Monday to Friday, 8 am to 8 pm."}

@@ -8,6 +8,7 @@ license = { text = "MIT" }
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = ["integration: end-to-end tests that download a tiny model (needs torch)"]
 
 [tool.ruff]
 line-length = 100

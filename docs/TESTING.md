@@ -1,0 +1,168 @@
+# Testing Report
+
+This page records how the project was tested and every bug the testing turned up.
+Each bug lists what happened, why it happened, how it was fixed and which test
+now guards against it, so you can learn from each one.
+
+## How it was tested
+
+The project went through four layers of testing, from cheapest to most realistic.
+
+| Layer | What it checks | Tool | Needs a GPU? |
+|---|---|---|---|
+| Unit tests | Prompt template, data validation, config parsing, metrics, helpers | `pytest` | No |
+| Edge case tests | Inputs real users produce by accident (BOM, wrong types, odd YAML) | `pytest` | No |
+| Integration tests | The full path: train, save, load, generate, evaluate | `pytest -m integration` with a tiny random Llama | No |
+| Real training run | That the model actually learns something useful | SmolLM2 135M on CPU, 8 epochs | No |
+
+Final numbers on 2026-12-03:
+
+* **40 tests**, all passing
+* **90 % line coverage** of `src/finetune`
+* Real run: validation loss went from **3.97 to 3.43**, and on the held out test set
+  exact match rose from **0.17 to 0.50** and token F1 from **0.29 to 0.65**
+
+![Loss curve](images/loss_curve.png)
+
+![Evaluation](images/eval_comparison.png)
+
+## Bugs found and fixed
+
+### Bug 1. Training crashed: `warmup_ratio` no longer exists
+
+**What happened.** `SFTConfig.__init__() got an unexpected keyword argument 'warmup_ratio'`.
+Training never started.
+
+**Why.** `requirements.txt` only had lower bounds (`transformers>=4.44`). Pip installed
+transformers 5, where `warmup_ratio` was removed.
+
+**Fix.** `train.py` now converts the ratio into a step count itself (`warmup_steps()`),
+which works on every version. The function is unit tested.
+
+**Lesson.** A version range with no ceiling is a time bomb in fast moving ML libraries.
+
+### Bug 2. `max_seq_length` was renamed to `max_length`
+
+**What happened.** The same kind of crash, one line later.
+
+**Why.** TRL 1.x renamed the argument.
+
+**Fix.** The code uses `max_length`. The user facing YAML key stays `max_seq_length`,
+so existing configs keep working.
+
+### Bug 3. `torch_dtype` is deprecated
+
+**What happened.** A warning on every run, and an error waiting to happen in the next
+major release.
+
+**Fix.** The code now uses `dtype`. Upper version bounds were also added to
+`requirements.txt` so the next major release can't break the script silently.
+
+### Bug 4. bf16 crashed on GPUs that don't support it
+
+**What happened.** The code set `bf16=True` whenever a GPU existed. The free Colab T4,
+which the README itself recommends, has no bf16 support, so training would crash
+right away.
+
+**Fix.** `choose_precision()` picks bf16 on Ampere and newer GPUs, fp16 on older
+ones and fp32 on CPU. All three cases are unit tested.
+
+### Bug 5. The model never stopped talking
+
+**What happened.** Looking at the raw predictions showed answers like:
+
+```text
+Negative
+
+### Instruction:
+Classify the sentiment of the message.
+...
+```
+
+The correct answer was in there, but the extra text made every metric count it as
+wrong.
+
+**Why.** Small or barely trained models often ignore the end token and keep copying
+the template they saw during training.
+
+**Fix.** `clean_generation()` cuts the output at the first new `###` line. This is the
+same idea as stop sequences in production APIs, and it applies equally to the base
+model and the fine tuned one, so the comparison stays fair.
+
+### Bug 6. The model was also learning the questions
+
+**What happened.** The loss was computed over the whole text, prompt included. The
+model spent part of its capacity learning to repeat "### Instruction:" instead of
+learning to answer.
+
+**Fix.** The dataset is now passed as `prompt` and `completion` with
+`completion_only_loss=True`. I checked the tokenized output by hand. The prompt
+tokens get the label `-100`, which tells PyTorch to skip them, and only the answer
+plus one end token is graded. See the [study guide](STUDY_GUIDE.md#6-which-tokens-are-graded).
+
+### Bug 7. `learning_rate: 2e-4` was read as text
+
+**What happened.** PyYAML follows YAML 1.1, where `2e-4` without a dot is a **string**.
+Training would crash later with a confusing `TypeError`.
+
+**Fix.** `load_config()` converts numeric fields to their declared type and names the
+field when a value really is not a number (`lora.r must be int, got 'sixteen'`).
+
+### Bug 8. Files saved by Notepad or Excel failed on line 1
+
+**What happened.** Windows tools often save UTF-8 with a hidden BOM character at the
+start, so `json.loads` failed on the very first line.
+
+**Fix.** Files are opened with `utf-8-sig`, which accepts both forms.
+
+### Bug 9. A JSON line that was not an object crashed
+
+**What happened.** A line like `["a", "b"]` raised `AttributeError: 'list' object has
+no attribute 'get'`, which says nothing useful.
+
+**Fix.** It now says `Line 1: expected a JSON object, got list.`
+
+### Bug 10. Numeric answers broke training
+
+**What happened.** `{"output": 77123}` reached the tokenizer as an integer.
+
+**Fix.** Every value is converted to text when the file is loaded.
+
+### Bug 11. Long examples vanished without a warning
+
+**What happened.** During training TRL printed "Dropping fully masked examples".
+When an example is longer than `max_seq_length`, its answer gets cut off, and TRL
+throws the whole example away without saying which one.
+
+**Fix.** `count_too_long()` checks every example before training starts and prints
+a warning with the count, so data never disappears unnoticed.
+
+### Bug 12. A test that could never fail
+
+**What happened.** `test_base_model_weights_are_frozen` checked that only LoRA weights
+were trainable. But a model loaded for inference has *no* trainable weights at all,
+so the test passed no matter what.
+
+**Fix.** It was replaced by a test that checks the `lora_A` and `lora_B` layers were
+actually loaded. A test that can't fail gives you false confidence, which is worse
+than having no test.
+
+## Running the tests yourself
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q -m "not integration"          # fast, no torch needed
+
+pip install -r requirements.txt
+pytest -q --cov=finetune                # everything, with coverage
+```
+
+## Known limits
+
+* `infer.py` and `evaluate.py` are tested end to end with a random model. That proves
+  the plumbing works but says nothing about answer quality. Quality comes from the
+  real run above.
+* 4 bit QLoRA could not be tested here because it needs an NVIDIA GPU on Linux. The
+  code path is guarded and fails with a clear message on other hardware.
+* Six test examples is a small sample. The numbers show the direction of the change,
+  not a precise measurement.

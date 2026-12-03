@@ -1,0 +1,26 @@
+{
+  "base": {
+    "exact_match": 0.16666666666666666,
+    "token_f1": 0.29448028673835125,
+    "predictions": [
+      "The message is terrible.",
+      "I love it, I will buy again!",
+      "90311 came without the charger.",
+      "```\n12877\n```",
+      "Yes, you can cancel an order.",
+      "You can talk to a human agent by using the following commands:\n\n```\n$agent_name\n```"
+    ]
+  },
+  "fine-tuned": {
+    "exact_match": 0.5,
+    "token_f1": 0.6517117117117117,
+    "predictions": [
+      "The message is negative.",
+      "Positive.",
+      "90311",
+      "```\n12877\n```",
+      "Yes. You can cancel an order.",
+      "To communicate with a human agent, you can use the following methods:\n\n* **Phone**: Dial 1-800-863-2223 or call the number"
+    ]
+  }
+}

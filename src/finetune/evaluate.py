@@ -8,6 +8,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
+from pathlib import Path
 
 from finetune.data import load_jsonl
 from finetune.metrics import exact_match, token_f1
@@ -29,18 +31,23 @@ def main() -> None:
     p.add_argument("--adapter", required=True)
     p.add_argument("--data", required=True)
     p.add_argument("--max-new-tokens", type=int, default=128)
+    p.add_argument("--save", help="Optional path to write scores and predictions as JSON")
     a = p.parse_args()
 
     from finetune.infer import generate, load_model
 
     records = load_jsonl(a.data)
     refs = [r["output"] for r in records]
+    results = {}
     print(f"{'model':<12}{'exact_match':>14}{'token_f1':>12}")
     for label, adapter in (("base", None), ("fine-tuned", a.adapter)):
         tok, model = load_model(a.base, adapter)
         preds = [generate(tok, model, r, a.max_new_tokens) for r in records]
         s = score(preds, refs)
+        results[label] = {**s, "predictions": preds}
         print(f"{label:<12}{s['exact_match']:>14.3f}{s['token_f1']:>12.3f}")
+    if a.save:
+        Path(a.save).write_text(json.dumps(results, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

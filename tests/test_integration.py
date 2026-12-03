@@ -1,0 +1,93 @@
+"""End-to-end test: train -> save -> infer -> evaluate, with a tiny random model.
+
+Skipped automatically when torch/transformers are not installed (the fast CI job).
+Run locally with:  pytest -m integration
+"""
+
+import json
+import sys
+
+import pytest
+
+pytest.importorskip("torch")
+pytest.importorskip("trl")
+
+pytestmark = pytest.mark.integration
+
+TINY_MODEL = "hf-internal-testing/tiny-random-LlamaForCausalLM"
+
+
+@pytest.fixture(scope="module")
+def trained_adapter(tmp_path_factory):
+    out = tmp_path_factory.mktemp("adapter")
+    cfg = tmp_path_factory.mktemp("cfg") / "c.yaml"
+    cfg.write_text(
+        f"model_name: {TINY_MODEL}\n"
+        "dataset_path: data/support_sample.jsonl\n"
+        f"output_dir: {out.as_posix()}\n"
+        "use_4bit: false\nmax_seq_length: 128\nval_split: 0.1\n"
+        "lora:\n  r: 4\n  alpha: 8\n  target_modules: [q_proj, v_proj]\n"
+        "training:\n  epochs: 1\n  batch_size: 4\n  gradient_accumulation_steps: 1\n"
+        "  learning_rate: 1e-3\n  logging_steps: 1\n",
+        encoding="utf-8",
+    )
+    from finetune import train
+
+    old = sys.argv
+    sys.argv = ["train", "--config", str(cfg)]
+    try:
+        train.main()
+    finally:
+        sys.argv = old
+    return out
+
+
+def test_adapter_files_are_saved(trained_adapter):
+    assert (trained_adapter / "adapter_config.json").exists()
+    assert (trained_adapter / "adapter_model.safetensors").exists()
+
+
+def test_loss_history_is_logged(trained_adapter):
+    history = json.loads((trained_adapter / "log_history.json").read_text(encoding="utf-8"))
+    losses = [h["loss"] for h in history if "loss" in h]
+    assert losses and all(loss == loss for loss in losses)  # present and not NaN
+    assert any("eval_loss" in h for h in history)  # validation split was used
+
+
+def test_adapter_config_matches_yaml(trained_adapter):
+    conf = json.loads((trained_adapter / "adapter_config.json").read_text(encoding="utf-8"))
+    assert conf["r"] == 4
+    assert conf["lora_alpha"] == 8
+    assert set(conf["target_modules"]) == {"q_proj", "v_proj"}
+
+
+@pytest.mark.parametrize("merge", [False, True])
+def test_inference_returns_text(trained_adapter, merge):
+    from finetune.infer import generate, load_model
+
+    tok, model = load_model(TINY_MODEL, str(trained_adapter), merge=merge)
+    out = generate(tok, model, {"instruction": "Classify.", "input": "Great!"}, max_new_tokens=5)
+    assert isinstance(out, str)
+    assert "###" not in out  # stop cleanup applied
+
+
+def test_lora_layers_are_loaded(trained_adapter):
+    from finetune.infer import load_model
+
+    _, model = load_model(TINY_MODEL, str(trained_adapter))
+    names = [n for n, _ in model.named_parameters()]
+    assert any("lora_A" in n for n in names) and any("lora_B" in n for n in names)
+
+
+def test_evaluate_cli_prints_both_models(trained_adapter, capsys, monkeypatch):
+    from finetune import evaluate
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["evaluate", "--base", TINY_MODEL, "--adapter", str(trained_adapter),
+         "--data", "data/support_test.jsonl", "--max-new-tokens", "4"],
+    )
+    evaluate.main()
+    out = capsys.readouterr().out
+    assert "base" in out and "fine-tuned" in out

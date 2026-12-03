@@ -1,8 +1,10 @@
-torch>=2.2
-transformers>=4.44
-datasets>=2.20
-peft>=0.12
-trl>=0.10
-accelerate>=0.33
-bitsandbytes>=0.43; platform_system == "Linux"
-pyyaml>=6.0
+# Tested together on 2026-12-03. Upper bounds stop a future major release from
+# silently breaking the training script (this already happened once: see docs/TESTING.md).
+torch>=2.4,<3
+transformers>=5.0,<6
+datasets>=3.0,<6
+peft>=0.17,<1
+trl>=1.0,<2
+accelerate>=1.0,<2
+bitsandbytes>=0.45,<1; platform_system == "Linux"
+pyyaml>=6.0,<7

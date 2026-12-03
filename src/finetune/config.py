@@ -7,7 +7,7 @@ silently falling back to defaults.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 import yaml
@@ -58,13 +58,42 @@ class Config:
             raise ValueError("batch_size and epochs must be positive.")
 
 
+def _coerce(obj: object, prefix: str) -> None:
+    """Convert numeric fields to their declared type, in place.
+
+    YAML 1.1 (used by PyYAML) reads `2e-4` without a dot as the *string* "2e-4",
+    which would crash later with a confusing TypeError. Here it becomes 0.0002,
+    and a value that really is not a number gets an error naming the field.
+    """
+    for f in fields(obj):
+        value = getattr(obj, f.name)
+        kind = {"int": int, "float": float, "bool": bool}.get(str(f.type))
+        if kind is None or isinstance(value, kind) and not (
+            kind is int and isinstance(value, bool)
+        ):
+            continue
+        try:
+            if kind is bool:
+                raise ValueError
+            setattr(obj, f.name, kind(float(value)) if kind is int else kind(value))
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"{prefix}{f.name} must be {kind.__name__}, got {value!r}."
+            ) from None
+
+
 def load_config(path: str | Path) -> Config:
-    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8-sig")) or {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"Invalid config {path}: top level must be a mapping (key: value).")
     try:
-        lora = LoraSettings(**raw.pop("lora", {}))
-        training = TrainingSettings(**raw.pop("training", {}))
+        lora = LoraSettings(**(raw.pop("lora", None) or {}))
+        training = TrainingSettings(**(raw.pop("training", None) or {}))
         cfg = Config(**raw, lora=lora, training=training)
     except TypeError as exc:  # unknown or missing keys
         raise ValueError(f"Invalid config {path}: {exc}") from exc
+    _coerce(cfg, "")
+    _coerce(cfg.lora, "lora.")
+    _coerce(cfg.training, "training.")
     cfg.validate()
     return cfg

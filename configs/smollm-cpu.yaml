@@ -1,0 +1,20 @@
+# CPU-friendly smoke config: tiny model, no quantization
+model_name: HuggingFaceTB/SmolLM2-135M
+dataset_path: data/support_sample.jsonl
+output_dir: outputs/smollm-support-lora
+use_4bit: false
+max_seq_length: 256
+val_split: 0.1
+seed: 42
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj]
+training:
+  epochs: 8
+  batch_size: 4
+  gradient_accumulation_steps: 1
+  learning_rate: 2.0e-4
+  warmup_ratio: 0.03
+  logging_steps: 1

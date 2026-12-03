@@ -1,127 +1,138 @@
 # Design Decisions
 
-This document explains **why** the project is built the way it is. Each decision lists the
-question, the answer, the alternatives considered and the trade-off accepted.
+Each section answers one "why" question about how the project is built. It gives
+the choice, the alternatives considered and what was traded away. For the concepts
+themselves, start with the [study guide](STUDY_GUIDE.md).
 
----
+## 1. Why fine tuning, and not only prompting or RAG?
 
-## 1. Why fine-tuning at all (and not only prompting or RAG)?
+Fine tuning changes behavior: tone, output format, short labels, extracting an order
+number. Facts that change often, such as prices or stock, belong in RAG, because
+retraining for every price change makes no sense.
 
-| Technique | Changes | Best for |
-|---|---|---|
-| Prompt engineering | Nothing in the model | Quick prototypes, few rules |
-| RAG | The *context* sent at query time | Up-to-date or large knowledge bases |
-| **Fine-tuning** | The model's *weights* | Consistent tone, format, task behavior |
+**Trade off.** Fine tuning needs curated examples and a training run, and it doesn't
+keep knowledge fresh.
 
-**Decision:** fine-tune to teach *behavior* (support tone, short classification labels,
-order-number extraction). Facts that change often (prices, stock) belong in RAG.
-**Trade-off:** fine-tuning needs curated data and a GPU; it does not keep knowledge fresh.
+## 2. Why LoRA instead of full fine tuning?
 
-## 2. Why LoRA instead of full fine-tuning?
+Full fine tuning of a 7B model needs about 80 GB of GPU memory and writes a 14 GB file
+per experiment. LoRA trains under 1 % of the weights, runs on one consumer GPU and
+produces an adapter of a few megabytes. The base model stays frozen, which limits
+forgetting, and the adapter can be merged in afterwards so it adds no delay.
 
-Full fine-tuning updates every weight: a 7B model needs ~80 GB+ of VRAM and produces a
-~14 GB checkpoint per experiment. LoRA freezes the base weights `W` and learns a low-rank
-update `ΔW = B·A` (rank `r ≪ d`).
+**Alternatives considered.** Prefix tuning and prompt tuning are cheaper still but
+usually weaker for text generation. Classic adapter layers add delay at inference
+time, while LoRA can be merged away.
 
-- Trains **< 1 %** of parameters → fits on a single consumer GPU.
-- Output is a **~10–50 MB adapter**: cheap to store, version and swap per customer/task.
-- The base model is untouched, which reduces *catastrophic forgetting*.
+## 3. Why QLoRA as an option, and why fail fast without a GPU?
 
-**Alternatives:** full FT (too expensive), prefix/prompt tuning (usually weaker on
-generation tasks), adapters (extra inference latency; LoRA can be merged → zero overhead).
+Storing the frozen model in 4 bit NF4 cuts its memory to about a quarter, with quality
+close to 16 bit LoRA (Dettmers et al., 2023). The catch is that `bitsandbytes` needs
+an NVIDIA GPU on Linux. So 4 bit is a config switch, and asking for it on unsupported
+hardware stops right away with a plain message instead of a deep library error.
 
-## 3. Why QLoRA (4-bit) as the default?
+## 4. Why pick the precision automatically?
 
-Loading the frozen base model in 4-bit **NF4** cuts memory ~4× while LoRA weights train in
-bf16, so quality stays close to 16-bit LoRA (Dettmers et al., 2023).
+bf16 is the best training format, but only GPUs from the Ampere generation on support
+it. The free Colab T4 does not. `choose_precision()` picks bf16 when it is available,
+fp16 on older GPUs and fp32 on CPU. Hard coding bf16 would crash on the very GPU most
+learners use (bug 4 in [TESTING.md](TESTING.md)).
 
-- `nf4`: a 4-bit type designed for normally distributed weights.
-- `double_quant`: also quantizes the quantization constants (~0.4 bit/param saved).
-- `prepare_model_for_kbit_training`: enables gradient checkpointing and stabilizes layer norms.
+## 5. Why grade only the answer tokens?
 
-**Trade-off:** `bitsandbytes` needs a CUDA GPU on Linux/WSL2, and steps are slightly
-slower. That is why `use_4bit` is a config switch and training **fails fast** with a clear
-message when 4-bit is requested without CUDA.
+The prompt is the same template every time. Grading it teaches the model to repeat
+our headers, not to answer. Passing the data as `prompt` and `completion` with
+`completion_only_loss=True` gives every prompt token the label `-100`, so the loss
+ignores it. This was checked by decoding the tokenized examples by hand.
 
-## 4. Why TinyLlama-1.1B in the example?
+## 6. Why does TRL add the end token and not our code?
 
-The goal of the example is that **anyone can reproduce it** on a free Colab T4 or an 8 GB
-GPU in minutes. The same config works for Llama/Mistral/Qwen by changing `model_name`
-(and `target_modules` if layer names differ).
+TRL appends EOS to every completion. Adding one ourselves would produce two, so the
+model would learn a slightly wrong stopping pattern. One end token per example,
+checked by counting the token in the labels.
 
-## 5. Why these LoRA hyperparameters?
+## 7. Why cut generations at the next `###`?
 
-| Parameter | Value | Reasoning |
-|---|---|---|
-| `r` | 16 | Common sweet spot; 8 is often enough for style, 32–64 for harder tasks |
-| `alpha` | 32 | Rule of thumb `alpha = 2r`; the update is scaled by `alpha / r` |
-| `dropout` | 0.05 | Light regularization; small datasets overfit fast |
-| `target_modules` | `q,k,v,o_proj` | All attention projections: better than `q,v` only at small extra cost |
-| `learning_rate` | 2e-4 | LoRA tolerates ~10× higher LR than full FT because few weights move |
-| scheduler | cosine + 3 % warmup | Warmup avoids early divergence; cosine decays smoothly |
-| batch | 4 × 4 accumulation | Effective batch 16 without the memory cost of a real batch of 16 |
+Small or undertrained models often ignore the end token and keep writing new
+template blocks. `clean_generation()` keeps only the text before the first new `###`
+line. Production APIs do the same with stop sequences. It runs for both models in
+the evaluation, so the comparison stays fair.
 
-## 6. Why JSONL with `instruction / input / output`?
+## 8. Why JSONL with `instruction`, `input`, `output`?
 
-- **JSONL**: one record per line → streamable, diff-friendly in Git, errors map to a line.
-- **Alpaca schema**: widely used, so public datasets can be reused with no conversion.
-- Optional `input` separates the *task* from the *data* (e.g. "Classify the sentiment"
-  vs. the message itself), which helps the model generalize the task.
+JSONL keeps one example per line. It streams easily, shows clean diffs in Git, and
+every error can point to a line number. The Alpaca field names are widely used, so
+public datasets plug in without conversion. The optional `input` field separates the
+task ("Classify the sentiment") from the data (the message), which helps the model
+learn the task in general.
 
-**Alternative:** chat format (`messages: [...]`) with `apply_chat_template`. Better for
-multi-turn assistants; listed in the roadmap.
+**Alternative.** A chat format with a `messages` list and `apply_chat_template`. It
+suits multi turn assistants better and is on the roadmap.
 
-## 7. Why append the EOS token to every training example?
+## 9. Why validate data before loading the model?
 
-Without EOS the model never learns *where an answer ends* and keeps generating invented
-`### Instruction:` blocks at inference. One token fixes it.
+Loading a model takes minutes and gigabytes. A broken line in the data should fail in
+milliseconds and name the line. So `train.py` reads and checks the data before it
+even imports PyTorch, and `python -m finetune.data` checks a file on its own, which
+CI also runs.
 
-## 8. Why validate data before loading the model?
+The loader also forgives what real users do by accident. It accepts the BOM that
+Windows tools add, turns numeric answers into text, and explains a line that isn't
+a JSON object instead of crashing.
 
-Downloading and loading a model takes minutes and gigabytes. A typo on line 812 of the
-dataset should fail in **milliseconds**, with the line number. Hence:
+## 10. Why warn about examples that are too long?
 
-- `load_jsonl` validates every record and reports `Line N: ...`.
-- `python -m finetune.data <file>` validates a dataset as a standalone step (CI-friendly).
-- `train.py` loads data **before** importing torch or downloading weights.
+TRL silently cuts long examples and drops the ones whose answer gets cut away
+entirely. Losing training data without a word is the worst kind of bug, so
+`count_too_long()` counts them first and prints a warning.
 
-## 9. Why YAML + dataclasses for configuration?
+## 11. Why YAML plus typed dataclasses for the config?
 
-- Experiments are reproducible files under version control, not long shell commands.
-- Typed dataclasses reject **unknown keys** (`learning_rat:` → error), so a typo can't
-  silently fall back to a default and waste a training run.
-- `validate()` encodes invariants (e.g. `val_split ∈ [0, 1)`).
+Each experiment is a file you can commit and rerun, not a long shell command.
+Dataclasses reject unknown keys, so a typo like `learning_rat` fails at once instead
+of quietly falling back to a default. Numeric fields are converted to their declared
+type, which fixes a real YAML trap: `2e-4` without a dot is read as text.
 
-## 10. Why lazy (in-function) imports of torch/transformers?
+## 12. Why upper bounds on library versions?
 
-The pure-Python parts (config, data, metrics) are imported by the tests. Keeping heavy
-imports inside `main()` means **CI installs only `pytest`, `ruff` and `pyyaml`** and runs in
-seconds on a CPU runner, with no 2 GB PyTorch download.
+The first real test run crashed because transformers 5 and TRL 1 removed or renamed
+three arguments. Lower bounds only (`>=`) let any future major release in. Now each
+library has a tested range (`>=5.0,<6`), and moving to a new major version is a
+deliberate change, not a surprise.
 
-## 11. Why only create a validation split with ≥ 10 records?
+## 13. Why import PyTorch inside functions?
 
-With 3 or 4 evaluation examples the loss is noise and only steals training data. Below the
-threshold the trainer skips evaluation instead of reporting misleading numbers.
+Config, data and metrics are plain Python. Keeping the heavy imports inside `main()`
+lets the fast CI job test them with only `pytest`, `ruff` and `pyyaml`, in seconds,
+without a 2 GB PyTorch download. A second CI job installs the full stack and runs
+the end to end tests.
 
-## 12. Why exact match + token F1 for evaluation?
+## 14. Why a tiny random model in the integration tests?
 
-- **Exact match** fits closed answers (sentiment labels, order numbers).
-- **Token F1** (SQuAD-style) gives partial credit for free-text answers.
-- Both are dependency-free and deterministic; `evaluate.py` compares **base vs.
-  fine-tuned** on the same data with greedy decoding so the difference comes from training,
-  not sampling randomness.
+`hf-internal-testing/tiny-random-LlamaForCausalLM` is a few megabytes and has the same
+layer names as a real Llama. It can't produce good answers, but it runs the exact same
+code path as a real model (training, saving, loading, merging, generating) in
+seconds on a CPU. Answer quality is measured separately with the SmolLM2 run.
 
-**Known limit:** lexical metrics miss paraphrases. LLM-as-judge or ROUGE are on the roadmap.
+## 15. Why exact match and token F1, with greedy decoding?
 
-## 13. Why these tests and this CI?
+Exact match suits closed answers like labels and order numbers. Token F1 gives
+partial credit to longer answers. Both are deterministic and need no extra library.
+Greedy decoding removes randomness, so the gap between base and fine tuned comes from
+training alone.
 
-Tests cover the logic that is cheap to get wrong and expensive to discover late: prompt
-template, data validation, config validation and metrics. GPU training itself is not
-unit-tested (non-deterministic, slow, hardware-bound); it is validated by running the
-example. CI runs `ruff` + `pytest` on every push with read-only permissions.
+**Known limit.** Word overlap metrics miss paraphrases. ROUGE or an LLM judge are on
+the roadmap.
 
-## 14. What is intentionally out of scope?
+## 16. Why TinyLlama in one config and SmolLM2 in the other?
 
-- Multi-GPU / DeepSpeed / FSDP: adds complexity not needed for adapters on ≤ 8B models.
-- Experiment tracking servers (W&B/MLflow): `report_to` is one line to switch on.
-- Serving: merge the adapter (`--merge`) and serve with vLLM / TGI / Ollama.
+`tinyllama-lora.yaml` (1.1B parameters, QLoRA) is the realistic GPU setup and fits in
+8 GB. `smollm-cpu.yaml` (135M parameters, no quantization) trains in about a minute
+on a laptop CPU. It's what produced the charts in this repository, so anyone can
+reproduce them.
+
+## 17. What is deliberately left out?
+
+* Multi GPU training (DeepSpeed, FSDP): not needed for adapters on models up to 8B.
+* Experiment tracking servers: switching `report_to` to `wandb` or `mlflow` is one line.
+* Serving: merge the adapter with `--merge` and serve it with vLLM, TGI or Ollama.

@@ -19,7 +19,7 @@ PROMPT_NO_INPUT = "### Instruction:\n{instruction}\n\n### Response:\n"
 def load_jsonl(path: str | Path) -> list[dict]:
     """Load and validate records; errors point to the offending line number."""
     records = []
-    with Path(path).open(encoding="utf-8") as fh:
+    with Path(path).open(encoding="utf-8-sig") as fh:  # -sig: tolerate a BOM
         for lineno, line in enumerate(fh, start=1):
             line = line.strip()
             if not line:
@@ -28,6 +28,11 @@ def load_jsonl(path: str | Path) -> list[dict]:
                 rec = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise ValueError(f"Line {lineno}: invalid JSON ({exc.msg}).") from exc
+            if not isinstance(rec, dict):
+                kind = type(rec).__name__
+                raise ValueError(f"Line {lineno}: expected a JSON object, got {kind}.")
+            # Normalize values to str: a number like 77123 must be trained as text "77123".
+            rec = {k: "" if v is None else str(v) for k, v in rec.items()}
             missing = [k for k in REQUIRED_KEYS if not str(rec.get(k, "")).strip()]
             if missing:
                 raise ValueError(f"Line {lineno}: missing fields {missing}.")
@@ -44,13 +49,27 @@ def build_prompt(record: dict) -> str:
     return PROMPT_NO_INPUT.format(instruction=record["instruction"])
 
 
-def format_example(record: dict, eos_token: str = "") -> str:
-    """Prompt + expected answer + EOS (used for training).
+STOP_MARKER = "\n###"
 
-    The EOS token teaches the model where to stop; without it the fine-tuned
-    model tends to keep generating new fake "### Instruction" blocks.
+
+def clean_generation(text: str) -> str:
+    """Cut the answer at the first template marker.
+
+    Small or undertrained models often ignore EOS and start inventing a new
+    "### Instruction:" block. Everything after the first line starting with "###"
+    is not part of the answer, so it is dropped (the same idea as stop sequences
+    in production APIs).
     """
-    return build_prompt(record) + record["output"] + eos_token
+    return text.split(STOP_MARKER, 1)[0].strip()
+
+
+def to_prompt_completion(record: dict) -> dict[str, str]:
+    """Split a record into the two fields TRL expects for completion-only training.
+
+    TRL tokenizes both fields together, sets the prompt labels to -100 (ignored by the
+    loss) and appends the EOS token to the completion, so we must not add EOS here.
+    """
+    return {"prompt": build_prompt(record), "completion": record["output"]}
 
 
 def main(argv: list[str] | None = None) -> int:

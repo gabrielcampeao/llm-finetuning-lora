@@ -2,7 +2,13 @@ import json
 
 import pytest
 
-from finetune.data import build_prompt, format_example, load_jsonl, main
+from finetune.data import (
+    build_prompt,
+    clean_generation,
+    load_jsonl,
+    main,
+    to_prompt_completion,
+)
 
 
 def _write(tmp_path, rows):
@@ -18,10 +24,6 @@ def test_prompt_without_input():
 
 def test_prompt_with_input():
     assert "### Input:\nX" in build_prompt({"instruction": "Hi?", "input": "X"})
-
-
-def test_format_example_appends_answer_and_eos():
-    assert format_example({"instruction": "A", "output": "B"}, eos_token="</s>").endswith("B</s>")
 
 
 def test_load_valid(tmp_path):
@@ -58,3 +60,17 @@ def test_cli_ok(capsys):
 
 def test_cli_invalid(tmp_path):
     assert main([str(_write(tmp_path, [{"output": "x"}]))]) == 1
+
+
+def test_clean_generation_cuts_invented_blocks():
+    raw = "Negative\n\n### Instruction:\nClassify again"
+    assert clean_generation(raw) == "Negative"
+
+
+def test_clean_generation_keeps_plain_answer():
+    assert clean_generation("  Positive.  ") == "Positive."
+
+
+def test_to_prompt_completion_has_no_eos():
+    row = to_prompt_completion({"instruction": "A", "input": "", "output": "B"})
+    assert row == {"prompt": "### Instruction:\nA\n\n### Response:\n", "completion": "B"}
