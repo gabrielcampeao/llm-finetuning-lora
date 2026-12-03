@@ -72,6 +72,8 @@ the task scores intact:
 
 ## How it works
 
+![Pipeline overview](docs/images/pipeline_overview.png)
+
 ![LoRA diagram](docs/images/lora_diagram.png)
 
 LoRA freezes the original weights and trains two thin matrices beside them. QLoRA also

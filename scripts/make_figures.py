@@ -302,6 +302,37 @@ def dpo_idea(path: Path, out: Path) -> None:
     plt.close(fig)
 
 
+def pipeline_overview(out: Path) -> None:
+    """End to end view: data checks, SFT, DPO, then evaluation."""
+    fig, ax = plt.subplots(figsize=(11, 3.6))
+    ax.set_xlim(0, 11)
+    ax.set_ylim(0, 3.6)
+    ax.axis("off")
+    steps = [
+        ("Data checks\nformat, duplicates,\nleakage", "lora-data", LIGHT_GRAY, AXIS),
+        ("SFT with\nLoRA / QLoRA", "lora-train", LIGHT_BLUE, BLUE),
+        ("DPO on top of\nthe SFT adapter", "lora-dpo", LIGHT_BLUE, BLUE),
+        ("Task metrics\nand preference\naccuracy", "lora-eval", "#fde3d6", ORANGE),
+        ("Forgetting check\non public\nbenchmarks", "lora-benchmark", "#fde3d6", ORANGE),
+    ]
+    w, gap = 1.8, 0.4
+    for i, (label, cmd, face, edge) in enumerate(steps):
+        x = 0.2 + i * (w + gap)
+        _box(ax, x, 1.0, w, 1.7, label, face, edge, size=10)
+        ax.text(x + w / 2, 0.6, cmd, ha="center", fontsize=9, family="monospace", color=MUTED)
+        if i < len(steps) - 1:
+            ax.annotate(
+                "",
+                xy=(x + w + gap - 0.05, 1.85),
+                xytext=(x + w + 0.05, 1.85),
+                arrowprops={"arrowstyle": "->", "color": INK, "lw": 1.4},
+            )
+    ax.text(0.2, 3.25, "From raw JSONL to a measured adapter", fontsize=13, weight="bold")
+    fig.tight_layout()
+    fig.savefig(out / "pipeline_overview.png", bbox_inches="tight")
+    plt.close(fig)
+
+
 def main() -> None:
     history, results, out = (Path(a) for a in sys.argv[1:4])
     out.mkdir(parents=True, exist_ok=True)
@@ -309,6 +340,7 @@ def main() -> None:
     eval_comparison(results, out)
     lora_diagram(out)
     loss_masking(out)
+    pipeline_overview(out)
     qwen = results.parent / "eval_results_qwen3.5.json"
     if qwen.exists():
         model_comparison({"SmolLM2 135M": results, "Qwen3.5 0.8B": qwen}, out)
