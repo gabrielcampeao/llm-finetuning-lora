@@ -1,0 +1,21 @@
+# Banking77: 77 intents, 1,925 training messages. Meant for a GPU.
+# Write the data first: python -m finetune.public_data --out outputs/banking77
+model_name: HuggingFaceTB/SmolLM2-135M
+dataset_path: outputs/banking77/train.jsonl
+output_dir: outputs/smollm-banking77-lora
+use_4bit: false
+max_seq_length: 192
+val_split: 0.0
+seed: 42
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.0
+  target_modules: [q_proj, k_proj, v_proj, o_proj]
+training:
+  epochs: 5
+  batch_size: 16
+  gradient_accumulation_steps: 1
+  # Best of four on messages kept apart from training: 2e-4 got 57% right, 6e-4 79%,
+  # 2e-3 85%, and with 6e-3 the training fell apart.
+  learning_rate: 2.0e-3

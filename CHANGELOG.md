@@ -9,7 +9,8 @@ All notable changes to this project are listed here. The format follows
 ### Added
 * 95% intervals on every score and a paired test (McNemar) between models that answer the
   same questions
-* `lora-public-data`: training files and the full 3,080 question test of Banking77
+* `lora-public-data`: training files and the full 3,080 question test of Banking77,
+  with `configs/smollm-banking77.yaml` to train on it
 * Batched generation in `evaluate.py`, and several `--adapter` options in one run, tested
   against the base model and against each other
 

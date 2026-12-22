@@ -7,7 +7,7 @@ two that both beat the base model can still be equally good.
 
 Usage:
     python -m finetune.evaluate --base HuggingFaceTB/SmolLM2-135M \
-        --adapter outputs/banking77-lora --data outputs/banking77/test.jsonl
+        --adapter outputs/smollm-banking77-lora --data outputs/banking77/test.jsonl
 """
 
 from __future__ import annotations

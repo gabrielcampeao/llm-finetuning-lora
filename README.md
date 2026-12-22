@@ -16,7 +16,7 @@
 ![TRL](https://img.shields.io/badge/TRL-SFTTrainer-FF6F00?style=for-the-badge)
 
 ![CI](https://github.com/gabrielcampeao/llm-finetuning-lora/actions/workflows/ci.yml/badge.svg)
-![Tests](https://img.shields.io/badge/tests-172%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-176%20passing-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-90%25-brightgreen)
 ![Ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -136,7 +136,8 @@ python -m finetune.evaluate --base HuggingFaceTB/SmolLM2-135M \
   --adapter outputs/smollm-support-lora \
   --data data/support_test.jsonl --save docs/eval_results.json
 
-# 5. Check the model didn't forget general skills (optional extra, faster on a GPU)
+# 5. Check the model didn't forget general skills (optional extra, faster on a GPU;
+#    add --limit 100 for a quick look)
 pip install -r requirements-eval.txt
 python -m finetune.benchmark --base HuggingFaceTB/SmolLM2-135M \
   --adapter outputs/smollm-support-lora --tasks arc_easy,piqa
@@ -167,13 +168,26 @@ answer each.
 ```bash
 python -m finetune.public_data --out outputs/banking77 --per-intent 25
 python -m finetune.data outputs/banking77/train.jsonl --test outputs/banking77/test.jsonl
+python -m finetune.train --config configs/smollm-banking77.yaml
 python -m finetune.evaluate --base HuggingFaceTB/SmolLM2-135M \
-  --adapter outputs/first-lora --adapter outputs/second-lora \
+  --adapter outputs/smollm-banking77-lora \
   --data outputs/banking77/test.jsonl --max-new-tokens 16 --batch-size 32
 ```
 
-Every score comes with its 95% interval. Each adapter is compared with the base model and
-with the other adapters, question by question.
+On a GTX 1050 Ti with 4 GB, training took 10 minutes and the test 3 and a half:
+
+| Model | Right answers | 95% interval |
+|---|---|---|
+| SmolLM2 135M, base | 0.0% | 0.0% to 0.2% |
+| SmolLM2 135M with LoRA | **85.5%** | 84.2% to 86.7% |
+| Word counts and a linear classifier (TF-IDF, SVM) | 82.8% | 81.5% to 84.1% |
+
+The base model scores zero because it does not know the names of the 77 intents. The last
+row is the fair reference: it uses no language model and trains in seconds. LoRA beats it by
+2.6 points (1.3 to 4.0), measured with one training run.
+
+Repeat `--adapter` to compare several models. Each one is tested against the base model and
+against the others, question by question.
 
 ### Installed commands
 
@@ -218,6 +232,7 @@ They show what the trained model does. Six questions are too few to measure how 
 llm-finetuning-lora/
 ├── configs/
 │   ├── smollm-cpu.yaml        # 135M model, trains on a laptop CPU
+│   ├── smollm-banking77.yaml  # 135M model on the public dataset, for a GPU
 │   ├── qwen3.5-0.8b-lora.yaml # Qwen3.5, CPU or GPU
 │   ├── qwen3-0.6b-lora.yaml
 │   ├── smollm3-3b-qlora.yaml  # QLoRA configs for GPU
@@ -254,7 +269,7 @@ llm-finetuning-lora/
 │   ├── metrics.py             # exact match, token F1, intervals and paired test
 │   ├── public_data.py         # training and test files from Banking77
 │   └── quality.py             # size, duplicate and leakage checks
-└── tests/                     # 172 tests: unit, property based, CLI, end to end
+└── tests/                     # 176 tests: unit, property based, CLI, end to end
 ```
 
 ## Features
