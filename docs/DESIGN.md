@@ -35,8 +35,8 @@ hardware stops right away with a plain message instead of a deep library error.
 
 bf16 is the best training format, but only GPUs from the Ampere generation on support
 it. The free Colab T4 does not. `detect_precision()` picks bf16 when the GPU really has it,
-fp16 on older GPUs and fp32 on CPU. Hard coding bf16 would crash on the very GPU most
-learners use (bug 4 in [TESTING.md](TESTING.md)).
+fp16 on older GPUs and fp32 on CPU. Hard coding bf16 would crash or slow down the GPU most
+learners use (bugs 4 and 18 in [TESTING.md](TESTING.md)).
 
 ## 5. Why grade only the answer tokens?
 
