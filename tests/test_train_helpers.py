@@ -57,6 +57,7 @@ def test_emulated_bf16_is_not_used(monkeypatch, cuda, native, expected):
 
 @pytest.mark.parametrize(("before", "after"), [(None, "NO"), ("YES", "YES")])
 def test_hub_kernels_are_off_unless_asked_for(monkeypatch, before, after):
+    monkeypatch.setenv("PYTHONPATH", "src")
     if before is None:
         monkeypatch.delenv("USE_HUB_KERNELS", raising=False)
     else:
