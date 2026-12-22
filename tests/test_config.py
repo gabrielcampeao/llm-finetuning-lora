@@ -53,3 +53,33 @@ def test_dpo_settings_load_and_validate(tmp_path):
     assert cfg.base_adapter == "outputs/x"
     with pytest.raises(ValueError, match="dpo.beta"):
         load_config(_cfg(tmp_path, "dpo:\n  beta: 0\n"))
+
+
+def _write(tmp_path, lora="", extra=""):
+    cfg = tmp_path / "c.yaml"
+    cfg.write_text(
+        f"model_name: m\ndataset_path: d\noutput_dir: o\n{extra}lora:\n  r: 8\n{lora}",
+        encoding="utf-8",
+    )
+    return cfg
+
+
+def test_lora_variants_are_off_by_default(tmp_path):
+    cfg = load_config(_write(tmp_path))
+    assert (cfg.lora.use_rslora, cfg.lora.use_dora) == (False, False)
+    assert cfg.method == "lora"
+
+
+def test_lora_variants_can_be_turned_on(tmp_path):
+    cfg = load_config(_write(tmp_path, "  use_rslora: true\n  use_dora: true\n"))
+    assert (cfg.lora.use_rslora, cfg.lora.use_dora) == (True, True)
+
+
+def test_unknown_method_is_an_error(tmp_path):
+    with pytest.raises(ValueError, match="method must be lora or full"):
+        load_config(_write(tmp_path, extra="method: prefix\n"))
+
+
+def test_full_training_in_4_bits_is_an_error(tmp_path):
+    with pytest.raises(ValueError, match="use_4bit"):
+        load_config(_write(tmp_path, extra="method: full\nuse_4bit: true\n"))

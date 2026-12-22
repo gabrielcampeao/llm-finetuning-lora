@@ -11,7 +11,7 @@
 
 ![CI](https://github.com/gabrielcampeao/llm-finetuning-lora/actions/workflows/ci.yml/badge.svg)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
-![Tests](https://img.shields.io/badge/tests-176%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-195%20passing-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-90%25-brightgreen)
 ![Ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -26,9 +26,9 @@ A general language model does not know your labels, your policies or your tone. 
 
 | Question | Measured result | Where |
 |---|---|---|
-| Does a small model learn a real task? | From 0% to **85.5%** on 3,080 bank messages with 77 possible intents | [public dataset](#measure-it-on-a-public-dataset) |
-| Is that better than something simple? | Yes, by 2.6 points. A linear classifier on word counts gets 82.8% | [public dataset](#measure-it-on-a-public-dataset) |
-| What does it take? | 10 minutes of training on a GTX 1050 Ti with 4 GB | [public dataset](#measure-it-on-a-public-dataset) |
+| Does a small model learn a real task? | From 0% to **84.8%** on 3,080 bank messages with 77 possible intents, the average of five trainings | [public dataset](#measure-it-on-a-public-dataset) |
+| Is that better than something simple? | Barely. A linear classifier on word counts gets 83.4%, so the gain is 1.3 points, with a 95% range from just above 0 to 2.6 | [public dataset](#measure-it-on-a-public-dataset) |
+| What does it take? | About 6 minutes of training on a GTX 1050 Ti with 4 GB | [public dataset](#measure-it-on-a-public-dataset) |
 | Does the model forget other things? | No loss found on 4,214 questions about science and everyday objects, with the Qwen3.5 0.8B demo model | [testing report](docs/TESTING.md#forgetting-check) |
 | Does the second stage, DPO, help? | Not proven. It ranked 7 of 8 pairs correctly, the same as before | [demo results](#results-of-the-demo) |
 
@@ -162,17 +162,23 @@ python -m finetune.evaluate --base HuggingFaceTB/SmolLM2-135M \
   --data outputs/banking77/test.jsonl --max-new-tokens 16 --batch-size 32
 ```
 
-On a GTX 1050 Ti with 4 GB, training took 10 minutes and the test 3 and a half:
+On a GTX 1050 Ti with 4 GB, training takes about 6 minutes and the test 3 and a half. One
+training can be lucky, so this table repeats it five times, each with other training messages:
 
-| Model | Right answers | 95% interval |
+| Model | Right answers, average | Lowest and highest |
 |---|---|---|
-| SmolLM2 135M, base | 0.0% | 0.0% to 0.2% |
-| SmolLM2 135M with LoRA | **85.5%** | 84.2% to 86.7% |
-| Word counts and a linear classifier (TF-IDF, SVM) | 82.8% | 81.5% to 84.1% |
+| SmolLM2 135M, base | 0.0% | one run, nothing to train |
+| SmolLM2 135M with LoRA | **84.8%** | 84.3% and 85.2% |
+| Word counts and a linear classifier (TF-IDF, SVM) | 83.4% | 82.9% and 84.6% |
 
 The base model scores zero because it does not know the names of the 77 intents. The last
 row is the fair reference: it uses no language model and trains in seconds. LoRA beats it by
-2.6 points (1.3 to 4.0), measured with one training run.
+1.3 points, and the 95% range of that gain goes from just above 0 to 2.6. An earlier version of this
+page said 2.6 points, from a single training that happened to be a good one.
+
+Every answer behind the table is in [recipes_banking77.json](docs/recipes_banking77.json).
+`scripts/compare_recipes.py` made it, and it compares other recipes the same way. The rules
+of the comparison are in the [design notes](docs/DESIGN.md#26-how-are-fine-tuning-recipes-compared).
 
 Repeat `--adapter` to compare several models. Each one is tested against the base model and
 against the others, question by question.
@@ -282,7 +288,9 @@ llm-finetuning-lora/
 │   ├── HARNESSES.md           # evaluation harness and training frameworks
 │   └── images/                # charts and diagrams
 ├── notebooks/qlora_colab.ipynb  # QLoRA and DPO on a free Colab GPU
-├── scripts/make_figures.py    # rebuilds the charts from a real run
+├── scripts/
+│   ├── make_figures.py        # rebuilds the charts from a real run
+│   └── compare_recipes.py     # recipes against each other, five seeds each
 ├── src/finetune/
 │   ├── config.py              # YAML config with type checking
 │   ├── data.py                # data loading, template, stop cleanup
@@ -297,7 +305,7 @@ llm-finetuning-lora/
 │   ├── metrics.py             # exact match, token F1, intervals and paired test
 │   ├── public_data.py         # training and test files from Banking77
 │   └── quality.py             # size, duplicate and leakage checks
-└── tests/                     # 176 tests: unit, property based, CLI, end to end
+└── tests/                     # 195 tests: unit, property based, CLI, end to end
 ```
 
 ## Features
@@ -328,10 +336,10 @@ make test-all     # everything, including end to end training (about a minute)
 
 | Test layer | Count | What it proves |
 |---|---|---|
-| Unit and edge case | 135 | Each function handles normal and messy input |
+| Unit and edge case | 149 | Each function handles normal and messy input |
 | Property based (Hypothesis) | 7 | Rules that must hold for *any* input, checked on hundreds of random cases |
 | Command line | 11 | The CLIs behave as a user would run them, exit codes included |
-| End to end | 23 | SFT, DPO, stacked adapters, merging, generation, evaluation, benchmarks, chat data and early stopping with a real (tiny) model, plus every open preset checked against the real architecture |
+| End to end | 28 | SFT, DPO, stacked adapters, merging, generation, evaluation, benchmarks, chat data and early stopping with a real (tiny) model, plus every open preset checked against the real architecture |
 | Static types (mypy) | 14 files | Type errors are caught before running anything |
 
 CI runs on every push. It does lint, format, type and dataset checks plus the fast tests on
@@ -351,6 +359,8 @@ how each one was fixed.
 
 * Hu et al., *LoRA: Low Rank Adaptation of Large Language Models* (2021), [arXiv:2106.09685](https://arxiv.org/abs/2106.09685)
 * Dettmers et al., *QLoRA: Efficient Finetuning of Quantized LLMs* (2023), [arXiv:2305.14314](https://arxiv.org/abs/2305.14314)
+* Kalajdzievski, *A Rank Stabilization Scaling Factor for Fine Tuning with LoRA* (2023), [arXiv:2312.03732](https://arxiv.org/abs/2312.03732)
+* Liu et al., *DoRA: Weight Decomposed Low Rank Adaptation* (2024), [arXiv:2402.09353](https://arxiv.org/abs/2402.09353)
 * Hugging Face [PEFT](https://github.com/huggingface/peft) and [TRL](https://github.com/huggingface/trl)
 
 ## Sister projects

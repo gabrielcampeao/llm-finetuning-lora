@@ -7,6 +7,9 @@ match is a fair score, and the 3,080 test messages give a narrow confidence inte
 A few test messages also appear in the original training file. They are removed from
 training and stay in the test, so the test is the same one other people report.
 
+Choose settings such as the learning rate on validation.jsonl, which comes from the
+training file. A setting chosen on the test set makes the test score look better than it is.
+
 Usage:
     python -m finetune.public_data --out outputs/banking77 --per-intent 25
 """
@@ -31,9 +34,14 @@ def intent_name(label: str) -> str:
 
 
 def build_splits(
-    train_rows: list[dict], test_rows: list[dict], names: list[str], per_intent: int, seed: int
-) -> tuple[list[dict], list[dict]]:
-    """Return (train, test) records with the same number of training examples per intent."""
+    train_rows: list[dict],
+    test_rows: list[dict],
+    names: list[str],
+    per_intent: int,
+    seed: int,
+    validation_per_intent: int = 0,
+) -> dict[str, list[dict]]:
+    """Return the train, validation and test records, balanced by intent except for the test."""
 
     def record(row: dict) -> dict:
         return {
@@ -50,18 +58,25 @@ def build_splits(
             seen.add(key)
             by_intent[intent_name(names[row["label"]])].append(record(row))
     rng = random.Random(seed)
-    train = []
+    needed = per_intent + validation_per_intent
+    train: list[dict] = []
+    validation: list[dict] = []
     for name, records in sorted(by_intent.items()):
-        if len(records) < per_intent:
-            raise ValueError(f"{name} has only {len(records)} usable examples, not {per_intent}.")
-        train.extend(rng.sample(records, per_intent))
+        if len(records) < needed:
+            raise ValueError(
+                f"{name} has only {len(records)} usable messages, not {per_intent} for training "
+                f"and {validation_per_intent} for validation (--validation-per-intent)."
+            )
+        rng.shuffle(records)
+        train.extend(records[:per_intent])
+        validation.extend(records[per_intent:needed])
     rng.shuffle(train)
-    return train, [record(row) for row in test_rows]
+    return {"train": train, "validation": validation, "test": [record(row) for row in test_rows]}
 
 
-def write_splits(out: Path, train: list[dict], test: list[dict]) -> None:
+def write_splits(out: Path, splits: dict[str, list[dict]]) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    for name, records in (("train", train), ("test", test)):
+    for name, records in splits.items():
         lines = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
         (out / f"{name}.jsonl").write_text(lines, encoding="utf-8", newline="\n")
 
@@ -70,6 +85,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description="Prepare the Banking77 train and test files")
     p.add_argument("--out", default="outputs/banking77")
     p.add_argument("--per-intent", type=int, default=25)
+    p.add_argument("--validation-per-intent", type=int, default=10)
     p.add_argument("--seed", type=int, default=42)
     a = p.parse_args()
 
@@ -77,9 +93,17 @@ def main() -> None:
 
     data = load_dataset(DATASET, revision=REVISION)
     names = data["train"].features["label"].names
-    train, test = build_splits(list(data["train"]), list(data["test"]), names, a.per_intent, a.seed)
-    write_splits(Path(a.out), train, test)
-    print(f"{len(train)} training and {len(test)} test examples written to {a.out}")
+    splits = build_splits(
+        list(data["train"]),
+        list(data["test"]),
+        names,
+        a.per_intent,
+        a.seed,
+        a.validation_per_intent,
+    )
+    write_splits(Path(a.out), splits)
+    sizes = ", ".join(f"{len(records)} {name}" for name, records in splits.items())
+    print(f"{sizes} examples written to {a.out}")
 
 
 if __name__ == "__main__":

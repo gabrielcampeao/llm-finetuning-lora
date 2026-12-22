@@ -11,6 +11,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 from finetune.data import build_prompt, clean_generation
 
@@ -18,7 +19,6 @@ from finetune.data import build_prompt, clean_generation
 def base_adapter_of(adapter: str) -> str | None:
     """The SFT adapter a DPO adapter was trained on top of, if any (from stack.json)."""
     import json
-    from pathlib import Path
 
     stack = Path(adapter) / "stack.json"
     if not stack.exists():
@@ -26,11 +26,18 @@ def base_adapter_of(adapter: str) -> str | None:
     return json.loads(stack.read_text(encoding="utf-8")).get("base_adapter") or None
 
 
+def is_full_model(path: str) -> bool:
+    """True for a folder saved by `method: full`, which holds a whole model."""
+    return Path(path, "config.json").exists() and not Path(path, "adapter_config.json").exists()
+
+
 def load_model(base: str, adapter: str | None, merge: bool = False):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     tok = AutoTokenizer.from_pretrained(adapter or base)
+    if adapter and is_full_model(adapter):
+        base, adapter = adapter, None
     model = AutoModelForCausalLM.from_pretrained(
         base, device_map="auto" if torch.cuda.is_available() else None
     )

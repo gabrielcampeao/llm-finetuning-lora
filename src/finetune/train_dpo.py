@@ -26,7 +26,7 @@ from pathlib import Path
 
 from finetune.config import load_config
 from finetune.preferences import load_preferences, to_dpo_row
-from finetune.train import MIN_RECORDS_FOR_EVAL, detect_precision, warmup_steps
+from finetune.train import MIN_RECORDS_FOR_EVAL, detect_precision, peft_settings, warmup_steps
 
 STACK_FILE = "stack.json"
 
@@ -36,6 +36,8 @@ def main() -> None:
     parser.add_argument("--config", required=True)
     args = parser.parse_args()
     cfg = load_config(args.config)
+    if cfg.method != "lora":
+        raise SystemExit("DPO trains a LoRA adapter. Set method: lora.")
     if not cfg.base_adapter:
         raise SystemExit("base_adapter is required: DPO starts from an SFT adapter.")
     if not Path(cfg.base_adapter, "adapter_config.json").exists():
@@ -45,7 +47,7 @@ def main() -> None:
 
     import torch
     from datasets import Dataset
-    from peft import LoraConfig, PeftModel
+    from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoTokenizer, set_seed
     from trl import DPOConfig, DPOTrainer
 
@@ -87,7 +89,6 @@ def main() -> None:
         report_to="none",
         seed=cfg.seed,
     )
-    targets = cfg.lora.target_modules or ["q_proj", "v_proj"]
     trainer = DPOTrainer(
         model=model,
         ref_model=None,  # with peft_config, the reference is the model without the new adapter
@@ -95,14 +96,7 @@ def main() -> None:
         train_dataset=ds,
         eval_dataset=eval_ds,
         processing_class=tokenizer,
-        peft_config=LoraConfig(
-            r=cfg.lora.r,
-            lora_alpha=cfg.lora.alpha,
-            lora_dropout=cfg.lora.dropout,
-            target_modules=targets,
-            bias="none",
-            task_type="CAUSAL_LM",
-        ),
+        peft_config=peft_settings(cfg),
     )
     trainer.train()
     out = Path(cfg.output_dir)
