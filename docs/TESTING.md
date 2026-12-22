@@ -271,20 +271,30 @@ With triton installed, `USE_HUB_KERNELS=YES` turns the faster layers back on.
 ## Forgetting check
 
 Learning a new task can make a model worse at what it already knew. The Qwen3.5 0.8B
-adapter was checked on two public benchmarks with lm-evaluation-harness, 100
-questions each:
+adapter was checked on two public benchmarks with lm-evaluation-harness, using every
+question of both test sets:
 
-| Benchmark | Base | Fine tuned | Change | Verdict |
-|---|---|---|---|---|
-| ARC Easy (science questions) | 0.63 | 0.72 | +0.09 | same |
-| PIQA (physical common sense) | 0.73 | 0.71 | -0.02 | same |
+| Benchmark | Questions | Base | Fine tuned | Change in points (95% interval) | Verdict |
+|---|---|---|---|---|---|
+| ARC Easy (science questions) | 2,376 | 0.616 | 0.649 | +3.3 (+2.5 to +4.2) | better |
+| PIQA (physical common sense) | 1,838 | 0.695 | 0.695 | +0.1 (-0.5 to +0.6) | unclear |
 
 ![Forgetting check](images/benchmark_forgetting.png)
 
-Neither change is larger than two standard errors, so the honest reading is **no
-measurable forgetting**, not "the model got smarter". With 100 questions, the margin
-of error is around 9 points. Telling noise from real change is the reason the
-verdict column exists.
+**PIQA** shows no loss, and the interval says how sure that is: a drop of more than about
+half a point is unlikely. The first version of this report used 100 questions, where the
+margin is around 9 points, so it could not have seen a loss of 5.
+
+**ARC Easy** went up, and chance does not explain it (p < 0.001). That does not mean the
+model learned science. The training data has only support messages, so a likely reason is
+that training on short answers changed how the model scores short options. This was not
+tested.
+
+Both results come from one adapter, trained once on a GTX 1050 Ti with
+`configs/qwen3.5-0.8b-lora.yaml`. The interval covers the choice of questions and not the
+luck of a training run. Training took 34 seconds and this check 45 minutes. On the six
+support questions this adapter gets 4 right, as many as the one trained on a CPU, with a
+token F1 of 0.70 instead of 0.77.
 
 ## Running the tests yourself
 

@@ -16,7 +16,7 @@
 ![TRL](https://img.shields.io/badge/TRL-SFTTrainer-FF6F00?style=for-the-badge)
 
 ![CI](https://github.com/gabrielcampeao/llm-finetuning-lora/actions/workflows/ci.yml/badge.svg)
-![Tests](https://img.shields.io/badge/tests-144%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-172%20passing-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-90%25-brightgreen)
 ![Ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -46,7 +46,9 @@ of the time (McNemar test, p = 0.50). To find out whether a change to the traini
 helps, use the [public test with 3,080 questions](#measure-it-on-a-public-dataset).
 
 The same pipeline on the newer **Qwen3.5 0.8B** reaches **0.77 token F1** in under 3 minutes
-on CPU, with no measurable loss on general benchmarks:
+on CPU. Trained again on a GPU and asked 4,214 questions about other subjects, it lost
+nothing that could be measured. PIQA stayed the same, within about half a point, and ARC
+Easy went up by 3 points:
 
 <table>
 <tr>
@@ -70,7 +72,7 @@ the training and not a better ranking:
 | Understand fine tuning, LoRA, QLoRA and DPO from scratch | [Study guide](docs/STUDY_GUIDE.md) |
 | Run QLoRA on a free GPU | [Colab notebook](notebooks/qlora_colab.ipynb) |
 | Know *why* each decision was made | [Design decisions](docs/DESIGN.md) |
-| See how it was tested and the 17 bugs that were found | [Testing report](docs/TESTING.md) |
+| See how it was tested and the 19 bugs that were found | [Testing report](docs/TESTING.md) |
 | Compare this with how OpenAI and Anthropic fine tune | [Industry practice](docs/INDUSTRY.md) |
 | Pick a model (Qwen3.5, Gemma 4, Phi-4, SmolLM3, Llama, Mistral) | [Supported models](docs/MODELS.md) |
 | Check for forgetting, or compare with Unsloth and Axolotl | [Harnesses](docs/HARNESSES.md) |
@@ -252,7 +254,7 @@ llm-finetuning-lora/
 │   ├── metrics.py             # exact match, token F1, intervals and paired test
 │   ├── public_data.py         # training and test files from Banking77
 │   └── quality.py             # size, duplicate and leakage checks
-└── tests/                     # 144 tests: unit, property based, CLI, end to end
+└── tests/                     # 172 tests: unit, property based, CLI, end to end
 ```
 
 ## Features
@@ -291,7 +293,7 @@ make test-all     # everything, including end to end training (about a minute)
 
 CI runs two jobs on every push. The first does lint, format, type and dataset checks
 plus the fast tests in seconds. The second installs PyTorch and runs the full pipeline with a tiny model.
-The [testing report](docs/TESTING.md) walks through all 17 bugs the tests found and
+The [testing report](docs/TESTING.md) walks through all 19 bugs the tests found and
 how each one was fixed.
 
 ## Roadmap

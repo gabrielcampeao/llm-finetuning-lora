@@ -51,13 +51,13 @@ question and prints three things:
 evidence that little was lost, and that takes thousands of questions. This is why the
 command runs the whole test set unless you pass `--limit`.
 
-Result for this repository's Qwen3.5 adapter (100 questions per task):
+Result for this repository's Qwen3.5 adapter on both whole test sets:
 
 ![Forgetting check](images/benchmark_forgetting.png)
 
-ARC Easy went from 0.63 to 0.72 and PIQA from 0.73 to 0.71. Both are within two
-standard errors, so the verdict is **no measurable forgetting**. Details are in the
-[testing report](TESTING.md#forgetting-check).
+PIQA did not move: a loss of more than about half a point is unlikely. ARC Easy went up by
+3.3 points, and that is a real difference between these two models. What it does and does
+not mean is in the [testing report](TESTING.md#forgetting-check).
 
 ## Training frameworks: how this project compares
 
