@@ -24,6 +24,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from finetune.metrics import Z_95, mcnemar_p_value
+from finetune.train import detect_precision
 
 PREFERRED_METRICS = ("acc_norm,none", "acc,none", "exact_match,strict-match")
 ALPHA = 0.05
@@ -110,6 +111,16 @@ def format_table(rows: list[Row]) -> str:
     return "\n".join(lines)
 
 
+def harness_args(base: str, precision: str, adapter: str | None = None) -> str:
+    """Model arguments for lm-eval, in the precision this machine runs best.
+
+    A 0.8B model in fp32 does not leave room for the batch on a 4 GB GPU.
+    """
+    dtype = {"bf16": "bfloat16", "fp16": "float16", "fp32": "float32"}[precision]
+    args = f"pretrained={base},dtype={dtype}"
+    return f"{args},peft={adapter}" if adapter else args
+
+
 def run_harness(model_args: str, tasks: list[str], limit: int | None, batch_size: int) -> dict:
     import torch
     from lm_eval import simple_evaluate
@@ -136,9 +147,9 @@ def main() -> None:
     a = p.parse_args()
 
     tasks = [t.strip() for t in a.tasks.split(",") if t.strip()]
-    common = f"pretrained={a.base},dtype=float32"
-    base = run_harness(common, tasks, a.limit, a.batch_size)
-    tuned = run_harness(f"{common},peft={a.adapter}", tasks, a.limit, a.batch_size)
+    precision = detect_precision()
+    base = run_harness(harness_args(a.base, precision), tasks, a.limit, a.batch_size)
+    tuned = run_harness(harness_args(a.base, precision, a.adapter), tasks, a.limit, a.batch_size)
     rows = compare(base, tuned)
     print(format_table(rows))
     if a.save:

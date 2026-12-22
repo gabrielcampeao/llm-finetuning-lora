@@ -2,7 +2,7 @@
 
 import pytest
 
-from finetune.benchmark import compare, format_table, pick_metric
+from finetune.benchmark import compare, format_table, harness_args, pick_metric
 
 
 def harness_output(task, scores, metric="acc_norm"):
@@ -89,3 +89,10 @@ def test_table_shows_the_range_and_the_verdict():
     table = format_table([compared([1.0] * 100, [0.0] * 20 + [1.0] * 80)])
     assert "-0.200" in table and "worse" in table
     assert "100" in table
+
+
+def test_both_models_run_in_the_same_precision():
+    base, tuned = harness_args("m", "fp16"), harness_args("m", "fp16", "outputs/a")
+    assert base == "pretrained=m,dtype=float16"
+    assert tuned == f"{base},peft=outputs/a"
+    assert harness_args("m", "fp32") == "pretrained=m,dtype=float32"
