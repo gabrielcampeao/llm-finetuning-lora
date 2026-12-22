@@ -305,3 +305,10 @@ def test_full_training_saves_a_model_that_evaluation_can_load(tmp_path):
     _, base = load_model(TINY_MODEL, None)
     name = "model.layers.0.mlp.up_proj.weight"
     assert not (model.state_dict()[name].cpu() == base.state_dict()[name].cpu()).all()
+
+
+def test_full_training_refuses_a_folder_that_holds_an_adapter(tmp_path):
+    """Evaluation would load the old adapter from there instead of the new model."""
+    train_with(tmp_path, "lora:\n  r: 4\n")
+    with pytest.raises(SystemExit, match="already holds a LoRA adapter"):
+        train_with(tmp_path, "method: full\n")

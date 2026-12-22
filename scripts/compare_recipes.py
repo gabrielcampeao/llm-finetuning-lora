@@ -1,12 +1,12 @@
 """Compare fine tuning recipes on Banking77 with the same data, seeds and test questions.
 
 For each recipe, the learning rate is chosen on the validation file of seed 0. The chosen
-rate is then trained on seeds 1 to 3, each with its own training sample, and only those
+rate is then trained on seeds 1 to 5, each with its own training sample, and only those
 models see the test set. Finished runs are kept in the output file, so a stopped
 experiment continues where it was.
 
 Usage (needs the requirements-eval.txt extra and is meant for a GPU):
-    for s in 0 1 2 3; do
+    for s in 0 1 2 3 4 5; do
       python -m finetune.public_data --out outputs/banking77/seed$s --seed $s
     done
     python scripts/compare_recipes.py --out docs/recipes_banking77.json
@@ -19,6 +19,7 @@ import gc
 import json
 import math
 import shutil
+import statistics
 import sys
 import time
 from pathlib import Path
@@ -37,7 +38,8 @@ ATTENTION = ["q_proj", "k_proj", "v_proj", "o_proj"]
 ALL_LAYERS = [*ATTENTION, "gate_proj", "up_proj", "down_proj"]
 LORA_RATES = [2e-4, 6e-4, 2e-3, 6e-3]
 FULL_RATES = [2e-5, 6e-5, 2e-4, 6e-4]
-SEEDS = [1, 2, 3]
+SEEDS = [1, 2, 3, 4, 5]
+T_95 = 2.776  # Student t for 5 seeds (4 degrees of freedom)
 
 BASELINE = "attention, rank 16"
 RECIPES: dict[str, dict] = {
@@ -127,15 +129,23 @@ def accuracy(hits: str) -> float:
 
 
 def paired_change(first: list[str], second: list[str]) -> tuple[float, float, float]:
-    """Mean change with its 95% interval over questions, averaging each one over the seeds."""
-    changes = [
+    """Mean change over the seeds, with an interval for both sources of luck.
+
+    Other questions would give another score, and so would another seed. Leaving the seeds
+    out makes the interval so narrow that training noise looks like a better recipe.
+    """
+    by_seed = [accuracy(b) - accuracy(a) for a, b in zip(first, second, strict=True)]
+    by_question = [
         sum(int(b) - int(a) for a, b in zip(before, after, strict=True)) / len(first)
         for before, after in zip(zip(*first, strict=True), zip(*second, strict=True), strict=True)
     ]
-    n = len(changes)
-    mean = sum(changes) / n
-    margin = Z_95 * math.sqrt(sum((c - mean) ** 2 for c in changes) / (n - 1) / n)
+    mean = sum(by_seed) / len(by_seed)
+    margin = math.hypot(Z_95 * standard_error(by_question), T_95 * standard_error(by_seed))
     return mean, mean - margin, mean + margin
+
+
+def standard_error(values: list[float]) -> float:
+    return statistics.stdev(values) / math.sqrt(len(values))
 
 
 def summary(results: dict) -> str:
@@ -160,21 +170,32 @@ def summary(results: dict) -> str:
     return "\n".join(lines)
 
 
+def load_results(path: Path, epochs: int) -> dict:
+    """Read the finished runs, or start empty. Runs made with other settings are refused."""
+    rates = {"lora": LORA_RATES, "full": FULL_RATES}
+    settings = {"model": MODEL, "epochs": epochs, "recipes": RECIPES, "rates": rates}
+    if not path.exists():
+        return {"settings": settings, "validation": {}, "chosen": {}, "test": {}}
+    results = json.loads(path.read_text(encoding="utf-8"))
+    if results["settings"] != settings:
+        raise SystemExit(f"{path} holds runs with other settings. Choose another --out.")
+    return results
+
+
+def save_results(path: Path, results: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(".partial")
+    partial.write_text(json.dumps(results, indent=1), encoding="utf-8", newline="\n")
+    partial.replace(path)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Compare fine tuning recipes on Banking77")
     p.add_argument("--out", default="docs/recipes_banking77.json")
     p.add_argument("--epochs", type=int, default=5)
     a = p.parse_args()
     out = Path(a.out)
-    results: dict = {"model": MODEL, "epochs": a.epochs, "validation": {}, "chosen": {}, "test": {}}
-    if out.exists():
-        results = json.loads(out.read_text(encoding="utf-8"))
-        if (results["model"], results["epochs"]) != (MODEL, a.epochs):
-            raise SystemExit(f"{out} holds runs with other settings. Choose another --out.")
-
-    def save() -> None:
-        out.write_text(json.dumps(results, indent=1), encoding="utf-8", newline="\n")
-
+    results = load_results(out, a.epochs)
     for recipe, settings in RECIPES.items():
         scores = results["validation"].setdefault(recipe, {})
         for rate in FULL_RATES if settings.get("method") == "full" else LORA_RATES:
@@ -183,7 +204,7 @@ def main() -> None:
                 hits = grade(folder, DATA / "seed0" / "validation.jsonl")
                 shutil.rmtree(folder)
                 scores[f"{rate:g}"] = accuracy(hits)
-                save()
+                save_results(out, results)
                 print(f"validation | {recipe} | {rate:g} | {accuracy(hits):.3f}", flush=True)
         results["chosen"][recipe] = float(max(scores, key=lambda rate: scores[rate]))
         runs = results["test"].setdefault(recipe, {})
@@ -193,12 +214,12 @@ def main() -> None:
                 hits = grade(folder, DATA / f"seed{seed}" / "test.jsonl")
                 shutil.rmtree(folder)
                 runs[str(seed)] = {"seconds": round(seconds, 1), "hits": hits}
-                save()
+                save_results(out, results)
                 print(f"test | {recipe} | seed {seed} | {accuracy(hits):.3f}", flush=True)
     classic = results["test"].setdefault("TF-IDF and linear SVM", {})
     for seed in SEEDS:
         classic.setdefault(str(seed), {"hits": classic_baseline(seed)})
-    save()
+    save_results(out, results)
     print(summary(results))
 
 

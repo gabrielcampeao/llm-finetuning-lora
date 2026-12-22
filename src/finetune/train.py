@@ -92,6 +92,13 @@ def main() -> None:
     # Validate data BEFORE downloading gigabytes of model weights.
     records = load_jsonl(cfg.dataset_path)
 
+    full = cfg.method == "full"
+    if full and Path(cfg.output_dir, "adapter_config.json").exists():
+        raise SystemExit(
+            f"{cfg.output_dir} already holds a LoRA adapter, and evaluation would load that "
+            "instead of the new model. Choose another output_dir."
+        )
+
     # Heavy imports live here so config/data stay testable without a GPU.
     import torch
     from datasets import Dataset
@@ -113,7 +120,6 @@ def main() -> None:
         precision
     ]
     print(f"Precision: {precision}")
-    full = cfg.method == "full"
     if cfg.use_4bit and not has_cuda:
         raise SystemExit("use_4bit=true requires a CUDA GPU. Set use_4bit: false to run on CPU.")
 
