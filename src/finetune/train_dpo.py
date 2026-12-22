@@ -26,7 +26,7 @@ from pathlib import Path
 
 from finetune.config import load_config
 from finetune.preferences import load_preferences, to_dpo_row
-from finetune.train import MIN_RECORDS_FOR_EVAL, choose_precision, warmup_steps
+from finetune.train import MIN_RECORDS_FOR_EVAL, detect_precision, warmup_steps
 
 STACK_FILE = "stack.json"
 
@@ -51,7 +51,7 @@ def main() -> None:
 
     set_seed(cfg.seed)
     has_cuda = torch.cuda.is_available()
-    precision = choose_precision(has_cuda, has_cuda and torch.cuda.is_bf16_supported())
+    precision = detect_precision()
     dtype = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}[precision]
 
     tokenizer = AutoTokenizer.from_pretrained(cfg.base_adapter)

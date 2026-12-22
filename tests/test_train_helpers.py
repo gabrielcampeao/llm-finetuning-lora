@@ -1,7 +1,10 @@
+import sys
+from types import SimpleNamespace
+
 import pytest
 
 from finetune.config import TrainingSettings
-from finetune.train import choose_precision, count_too_long, warmup_steps
+from finetune.train import choose_precision, count_too_long, detect_precision, warmup_steps
 
 
 @pytest.mark.parametrize(
@@ -34,3 +37,18 @@ def test_count_too_long():
     short = {"instruction": "Hi", "input": "", "output": "ok"}
     long = {"instruction": "word " * 50, "input": "", "output": "ok"}
     assert count_too_long([short, long], _FakeTokenizer(), max_len=20) == 1
+
+
+@pytest.mark.parametrize(
+    ("cuda", "native", "expected"),
+    [(False, False, "fp32"), (True, False, "fp16"), (True, True, "bf16")],
+)
+def test_emulated_bf16_is_not_used(monkeypatch, cuda, native, expected):
+    """torch answers yes for emulated bf16 unless asked, and emulation is slower than fp16."""
+
+    def is_bf16_supported(including_emulation=True):
+        return native or (cuda and including_emulation)
+
+    cuda_module = SimpleNamespace(is_available=lambda: cuda, is_bf16_supported=is_bf16_supported)
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=cuda_module))
+    assert detect_precision() == expected

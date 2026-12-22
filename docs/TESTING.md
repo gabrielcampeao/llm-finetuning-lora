@@ -234,6 +234,24 @@ correctly. A test (`test_raw_sum_is_biased_toward_short_answers`) pins the bias 
 **Lesson.** When a metric says nothing changed, check the metric before you blame the
 model.
 
+### Bug 18. Older GPUs trained in a format they only imitate
+
+**What happened.** Bug 4 was only half fixed. `torch.cuda.is_bf16_supported()` answers
+yes on a GTX 1050 Ti, and by the same check on the free Colab T4, because torch can
+imitate bf16 there. Training ran, just slower than it had to.
+
+**How it was found.** By timing 20 training steps of SmolLM2 135M on the GTX 1050 Ti, with
+rank 16 LoRA and batches of 16 by 96 tokens.
+
+| Format | Seconds per step | Peak memory |
+|---|---|---|
+| fp32 | 0.80 | 2,879 MB |
+| fp16 | 0.79 | 2,127 MB |
+| bf16, imitated | 1.11 | 2,458 MB |
+
+**Fix.** `detect_precision()` asks torch with `including_emulation=False`, so these GPUs
+use fp16. A test runs it against a GPU that imitates bf16.
+
 ## Forgetting check
 
 Learning a new task can make a model worse at what it already knew. The Qwen3.5 0.8B

@@ -34,7 +34,7 @@ hardware stops right away with a plain message instead of a deep library error.
 ## 4. Why pick the precision automatically?
 
 bf16 is the best training format, but only GPUs from the Ampere generation on support
-it. The free Colab T4 does not. `choose_precision()` picks bf16 when it is available,
+it. The free Colab T4 does not. `detect_precision()` picks bf16 when the GPU really has it,
 fp16 on older GPUs and fp32 on CPU. Hard coding bf16 would crash on the very GPU most
 learners use (bug 4 in [TESTING.md](TESTING.md)).
 
