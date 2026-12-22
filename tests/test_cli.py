@@ -63,3 +63,16 @@ def test_dpo_rejects_missing_sft_adapter(tmp_path):
     )
     r = run("finetune.train_dpo", "--config", str(cfg))
     assert r.returncode != 0 and "Run SFT first" in r.stderr
+
+
+def test_evaluate_rejects_a_batch_without_questions():
+    r = run("finetune.evaluate", *"--base b --adapter a --data d.jsonl --batch-size -1".split())
+    assert r.returncode == 2
+    assert "--batch-size must be at least 1" in r.stderr
+
+
+def test_benchmark_rejects_an_adapter_that_sits_on_another_one(tmp_path):
+    (tmp_path / "stack.json").write_text('{"base_adapter": "outputs/sft"}', encoding="utf-8")
+    r = run("finetune.benchmark", "--base", "b", "--adapter", str(tmp_path))
+    assert r.returncode == 1
+    assert "outputs/sft" in r.stderr

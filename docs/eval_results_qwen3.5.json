@@ -2,7 +2,7 @@
   "base": {
     "n": 6,
     "exact_match": 0.0,
-    "exact_match_low": 2.7755575615628914e-17,
+    "exact_match_low": 0.0,
     "exact_match_high": 0.3903342879021653,
     "token_f1": 0.10727513227513226,
     "predictions": [

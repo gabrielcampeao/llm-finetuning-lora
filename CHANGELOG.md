@@ -27,6 +27,8 @@ All notable changes to this project are listed here. The format follows
 * Training Qwen3.5 on a GPU no longer stops with `No module named 'triton'`. The faster
   layers that transformers downloads by default are off unless `USE_HUB_KERNELS=YES`
 * A benchmark task with several answer filters was compared across different filters
+* `lora-benchmark` refuses an adapter from the DPO stage. lm-eval would load it without the
+  SFT adapter underneath and score a model nobody uses
 * The minimum version of transformers is now 5.5. Versions before 5.2 do not have Qwen3.5,
   and before 5.5 the Gemma 4 preset could not load
 

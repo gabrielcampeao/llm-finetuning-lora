@@ -33,7 +33,9 @@ The default tasks are small and quick:
 | `arc_easy` | Grade school science questions, multiple choice |
 | `piqa` | Physical common sense ("how do you open a jar?"), two choices |
 
-Any task name lm-eval knows can be passed with `--tasks`.
+Any task name lm-eval knows can be passed with `--tasks`. A group such as `mmlu` prints one
+row per subject and no total. Adapters from the DPO stage are refused, because lm-eval
+would load them without the SFT adapter underneath.
 
 ### Reading the result honestly
 
@@ -44,7 +46,8 @@ question and prints three things:
 * **The 95% range of that change.** This is the part to read first. "-2 points, from -9 to
   +5" means that a loss of 9 points is still possible.
 * **A verdict.** `better` or `worse` when the McNemar test gives p below 0.05, and
-  `unclear` for everything else.
+  `unclear` for everything else. The test is a little stricter than the range, so a
+  borderline result can be `unclear` with a range that stops just beside zero.
 
 `unclear` is not good news by itself. A short run cannot see a small loss, so it comes back
 `unclear` even when the model did forget something. Only a narrow range around zero is

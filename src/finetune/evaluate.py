@@ -75,6 +75,8 @@ def main() -> None:
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--save", help="Optional path to write scores and predictions as JSON")
     a = p.parse_args()
+    if a.batch_size < 1:
+        p.error("--batch-size must be at least 1")
 
     labels = label_adapters(a.adapter)
     records = load_jsonl(a.data)

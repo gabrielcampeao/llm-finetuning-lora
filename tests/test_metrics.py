@@ -44,6 +44,12 @@ def test_wilson_interval_matches_reference_values(hits, total, low, high):
     assert wilson_interval(hits, total) == pytest.approx((low, high), abs=1e-4)
 
 
+def test_wilson_interval_always_contains_the_score():
+    for total in range(1, 200):
+        assert wilson_interval(0, total)[0] == 0
+        assert wilson_interval(total, total)[1] == 1
+
+
 @pytest.mark.parametrize(("hits", "total"), [(0, 0), (3, 2), (-1, 4)])
 def test_wilson_interval_rejects_impossible_counts(hits, total):
     with pytest.raises(ValueError):

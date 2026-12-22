@@ -23,6 +23,7 @@ import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from finetune.infer import base_adapter_of
 from finetune.metrics import Z_95, mcnemar_p_value
 from finetune.train import detect_precision
 
@@ -145,6 +146,12 @@ def main() -> None:
     p.add_argument("--batch-size", type=int, default=8)
     p.add_argument("--save", help="optional JSON output path")
     a = p.parse_args()
+    under = base_adapter_of(a.adapter)
+    if under:
+        raise SystemExit(
+            f"{a.adapter} was trained on top of {under}, and lm-eval would load it without "
+            "that one. The scores would belong to a model nobody uses."
+        )
 
     tasks = [t.strip() for t in a.tasks.split(",") if t.strip()]
     precision = detect_precision()

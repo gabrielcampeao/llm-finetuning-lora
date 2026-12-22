@@ -39,7 +39,10 @@ def wilson_interval(hits: float, total: int) -> tuple[float, float]:
     scale = 1 + Z_95**2 / total
     center = (rate + Z_95**2 / (2 * total)) / scale
     margin = Z_95 * math.sqrt(rate * (1 - rate) / total + Z_95**2 / (4 * total**2)) / scale
-    return max(0.0, center - margin), min(1.0, center + margin)
+    # Rounding can leave the end a hair inside 0 or 1, and then the range misses the score.
+    low = 0.0 if hits == 0 else max(0.0, center - margin)
+    high = 1.0 if hits == total else min(1.0, center + margin)
+    return low, high
 
 
 def mcnemar_p_value(first: list[float], second: list[float]) -> float:
