@@ -18,6 +18,8 @@ All notable changes to this project are listed here. The format follows
   question by question and prints the range of the change. The verdict `same` is now
   `unclear`, because a short run cannot show that nothing was lost
 * The README and the testing report say what six questions can and cannot show
+* The forgetting check of the Qwen3.5 adapter covers all 4,214 questions of ARC Easy and PIQA
+  instead of 200
 
 ### Fixed
 * GPUs that only imitate bf16, such as the GTX 10 series and the free Colab T4, now train
@@ -25,6 +27,8 @@ All notable changes to this project are listed here. The format follows
 * Training Qwen3.5 on a GPU no longer stops with `No module named 'triton'`. The faster
   layers that transformers downloads by default are off unless `USE_HUB_KERNELS=YES`
 * A benchmark task with several answer filters was compared across different filters
+* The minimum version of transformers is now 5.5. Versions before 5.2 do not have Qwen3.5,
+  and before 5.5 the Gemma 4 preset could not load
 
 ## [0.7.0] 2026-12-03
 
