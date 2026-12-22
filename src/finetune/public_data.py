@@ -63,7 +63,10 @@ def build_splits(
     validation: list[dict] = []
     for name, records in sorted(by_intent.items()):
         if len(records) < needed:
-            raise ValueError(f"{name} has only {len(records)} usable examples, not {needed}.")
+            raise ValueError(
+                f"{name} has only {len(records)} usable messages, not {per_intent} for training "
+                f"and {validation_per_intent} for validation (--validation-per-intent)."
+            )
         rng.shuffle(records)
         train.extend(records[:per_intent])
         validation.extend(records[per_intent:needed])

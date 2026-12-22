@@ -190,7 +190,7 @@ def main() -> None:
         logging_steps=t.logging_steps,
         lr_scheduler_type="cosine",
         eval_strategy="epoch" if eval_ds is not None else "no",
-        save_strategy="epoch" if early_stop else "no",  # only early stopping reads them back
+        save_strategy="epoch" if early_stop or t.save_each_epoch else "no",
         bf16=precision == "bf16",
         fp16=precision == "fp16",
         max_length=cfg.max_seq_length,

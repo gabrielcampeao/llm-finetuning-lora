@@ -18,13 +18,18 @@ All notable changes to this project are listed here. The format follows
 * `training.group_by_length` makes batches of similar length, so less time goes to padding
 * `lora-public-data --validation-per-intent` keeps validation messages apart from training,
   for choosing settings without looking at the test
-* `scripts/compare_recipes.py` compares seven recipes on Banking77 with five seeds each
+* `scripts/compare_recipes.py` compares seven recipes on Banking77 with five seeds each.
+  `docs/recipes_banking77.json` has the first two and the classifier without a language model
+* `training.save_each_epoch: false` skips the checkpoint of every epoch, which for a model
+  trained in full takes three times the size of the model
 
 ### Changed
 * `benchmark.py` runs the whole test set unless `--limit` is given, compares the models
   question by question and prints the range of the change. The verdict `same` is now
   `unclear`, because a short run cannot show that nothing was lost
 * The README and the testing report say what six questions can and cannot show
+* The Banking77 result is the average of five trainings, 84.8% against 83.4% for the linear
+  classifier. The single training reported before was a lucky one, with 2.6 points of gain
 * The forgetting check of the Qwen3.5 adapter covers all 4,214 questions of ARC Easy and PIQA
   instead of 200
 

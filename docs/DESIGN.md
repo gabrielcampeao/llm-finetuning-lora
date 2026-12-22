@@ -229,7 +229,9 @@ removes one of them.
 
 * **Every recipe gets its own learning rate.** Full training needs a much smaller one than
   LoRA, and rsLoRA changes the size of the update. One shared rate would favor whichever
-  recipe it happened to suit. The rate is chosen on validation messages from seed 0.
+  recipe it happened to suit. The rate is chosen on validation messages from seed 0, among
+  four values. The two in the middle are tried first and then the one beyond the better of
+  them, which saves a quarter of the search and assumes that accuracy has one peak.
 * **The test set is used once.** Only the chosen rate is tested, on seeds 1 to 5, which had
   no part in the choice.
 * **Same number of weights.** Reaching more layers also adds weights. Attention at rank 42
@@ -245,6 +247,10 @@ removes one of them.
 
 The intervals are not corrected for making six comparisons, so one of them landing just
 beside zero is weak evidence.
+
+**First result.** Rank 42 on the attention layers got 86.0% on average and rank 16 got 84.8%.
+The gain is 1.2 points (0.2 to 2.1) for 2.6 times as many trained weights. The other five
+recipes are in the script and have no published numbers yet.
 
 ## 27. What is deliberately left out?
 

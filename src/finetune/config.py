@@ -35,6 +35,7 @@ class TrainingSettings:
     warmup_ratio: float = 0.03
     logging_steps: int = 10
     group_by_length: bool = False  # batches of similar length waste less on padding
+    save_each_epoch: bool = True  # early stopping always saves, because it reads them back
     early_stopping_patience: int = 0  # 0 = off; else stop after N epochs without improvement
     early_stopping_threshold: float = 0.01  # smaller drops in eval loss count as no improvement
 

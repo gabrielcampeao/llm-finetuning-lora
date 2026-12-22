@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import gc
+import hashlib
 import json
 import math
 import shutil
@@ -40,6 +41,13 @@ LORA_RATES = [2e-4, 6e-4, 2e-3, 6e-3]
 FULL_RATES = [2e-5, 6e-5, 2e-4, 6e-4]
 SEEDS = [1, 2, 3, 4, 5]
 T_95 = 2.776  # Student t for 5 seeds (4 degrees of freedom)
+TRAINING = {
+    "batch_size": 16,
+    "gradient_accumulation_steps": 1,
+    "group_by_length": True,
+    "save_each_epoch": False,
+}
+MAX_SEQ_LENGTH = 192
 
 # Without dropout PEFT reuses the frozen layer's output in DoRA, which makes a step faster.
 LORA = {"r": 16, "alpha": 32, "dropout": 0.0}
@@ -63,16 +71,10 @@ def train_once(recipe: str, rate: float, seed: int, epochs: int) -> tuple[Path, 
         "model_name": MODEL,
         "dataset_path": (DATA / f"seed{seed}" / "train.jsonl").as_posix(),
         "output_dir": out.as_posix(),
-        "max_seq_length": 192,
+        "max_seq_length": MAX_SEQ_LENGTH,
         "val_split": 0.0,
         "seed": seed,
-        "training": {
-            "epochs": epochs,
-            "batch_size": 16,
-            "gradient_accumulation_steps": 1,
-            "learning_rate": rate,
-            "group_by_length": True,
-        },
+        "training": {**TRAINING, "epochs": epochs, "learning_rate": rate},
         **RECIPES[recipe],
     }
     out.mkdir(parents=True, exist_ok=True)
@@ -109,13 +111,14 @@ def next_rate(rates: list[float], scores: dict[str, float]) -> float | None:
     """Return the next of four rates to try, or None when the search is over.
 
     The two in the middle come first, and then the one beyond the better of them. This
-    assumes one peak: the fourth rate lies past the worse one and is left out.
+    assumes one peak: the fourth rate lies past the worse one and is left out. A tie goes
+    down, because two equal scores of zero mean that both rates were too high.
     """
     first, left, right, last = rates
     for rate in (left, right):
         if f"{rate:g}" not in scores:
             return rate
-    edge = last if scores[f"{right:g}"] >= scores[f"{left:g}"] else first
+    edge = last if scores[f"{right:g}"] > scores[f"{left:g}"] else first
     return None if f"{edge:g}" in scores else edge
 
 
@@ -185,10 +188,28 @@ def summary(results: dict) -> str:
     return "\n".join(lines)
 
 
+def data_fingerprint() -> str:
+    files = sorted(DATA.glob("seed*/*.jsonl"))
+    if not files:
+        raise SystemExit(f"No data in {DATA}. Write it with lora-public-data first.")
+    digest = hashlib.sha256()
+    for file in files:
+        digest.update(file.relative_to(DATA).as_posix().encode() + file.read_bytes())
+    return digest.hexdigest()
+
+
 def load_results(path: Path, epochs: int) -> dict:
     """Read the finished runs, or start empty. Runs made with other settings are refused."""
     rates = {"lora": LORA_RATES, "full": FULL_RATES}
-    settings = {"model": MODEL, "epochs": epochs, "recipes": RECIPES, "rates": rates}
+    settings = {
+        "model": MODEL,
+        "epochs": epochs,
+        "training": TRAINING,
+        "max_seq_length": MAX_SEQ_LENGTH,
+        "recipes": RECIPES,
+        "rates": rates,
+        "data": data_fingerprint(),
+    }
     if not path.exists():
         return {"settings": settings, "validation": {}, "chosen": {}, "test": {}}
     results = json.loads(path.read_text(encoding="utf-8"))

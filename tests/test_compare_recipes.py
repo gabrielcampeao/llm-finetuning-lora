@@ -31,13 +31,33 @@ def test_seeds_that_disagree_widen_the_interval():
     assert shaky[1] < 0
 
 
-def test_results_from_other_settings_are_refused(tmp_path):
+def write_data(folder, text="a"):
+    (folder / "seed0").mkdir(parents=True, exist_ok=True)
+    (folder / "seed0" / "train.jsonl").write_text(text, encoding="utf-8")
+
+
+def test_results_from_other_settings_are_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(recipes, "DATA", tmp_path / "data")
+    write_data(tmp_path / "data")
     path = tmp_path / "deep" / "results.json"
     first = recipes.load_results(path, epochs=5)
     recipes.save_results(path, first)
     assert recipes.load_results(path, epochs=5) == json.loads(path.read_text(encoding="utf-8"))
     with pytest.raises(SystemExit, match="other settings"):
         recipes.load_results(path, epochs=3)
+    with monkeypatch.context() as other:
+        other.setitem(recipes.TRAINING, "batch_size", 8)
+        with pytest.raises(SystemExit, match="other settings"):
+            recipes.load_results(path, epochs=5)
+    write_data(tmp_path / "data", "b")
+    with pytest.raises(SystemExit, match="other settings"):
+        recipes.load_results(path, epochs=5)
+
+
+def test_missing_data_is_reported_before_any_training(tmp_path, monkeypatch):
+    monkeypatch.setattr(recipes, "DATA", tmp_path / "nothing")
+    with pytest.raises(SystemExit, match="lora-public-data"):
+        recipes.load_results(tmp_path / "results.json", epochs=5)
 
 
 def search(accuracy_of):
@@ -50,6 +70,10 @@ def search(accuracy_of):
 def test_rate_search_moves_toward_the_better_side_and_stops():
     assert search({1: 0.5, 3: 0.8, 10: 0.9, 30: 0.0}) == ["3", "10", "30"]
     assert search({1: 0.9, 3: 0.8, 10: 0.7, 30: 0.0}) == ["3", "10", "1"]
+
+
+def test_rate_search_goes_down_when_both_middle_rates_blow_up():
+    assert search({1: 0.7, 3: 0.0, 10: 0.0, 30: 0.0}) == ["3", "10", "1"]
 
 
 def test_rate_search_accepts_runs_from_a_full_search():

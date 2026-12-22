@@ -273,6 +273,7 @@ def test_pref_eval_cli_end_to_end(trained_adapter, dpo_adapter, capsys, monkeypa
 def train_with(tmp_path, body):
     from finetune import train
 
+    tmp_path.mkdir(exist_ok=True)
     cfg = tmp_path / "c.yaml"
     cfg.write_text(
         f"model_name: {TINY_MODEL}\ndataset_path: data/support_sample.jsonl\n"
@@ -301,6 +302,13 @@ def test_batches_can_be_grouped_by_length(tmp_path):
     out = train_with(tmp_path, "  group_by_length: true\n")
     args = torch.load(out / "training_args.bin", weights_only=False)
     assert args.train_sampling_strategy == "group_by_length"
+
+
+def test_each_epoch_is_saved_unless_that_is_switched_off(tmp_path):
+    kept = train_with(tmp_path / "kept", "")
+    assert list(kept.glob("checkpoint-*"))
+    skipped = train_with(tmp_path / "skipped", "  save_each_epoch: false\n")
+    assert not list(skipped.glob("checkpoint-*"))
 
 
 def test_full_training_saves_a_model_that_evaluation_can_load(tmp_path):

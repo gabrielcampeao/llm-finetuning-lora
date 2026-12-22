@@ -23,7 +23,7 @@ import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from finetune.infer import base_adapter_of
+from finetune.infer import base_adapter_of, is_full_model
 from finetune.metrics import Z_95, mcnemar_p_value
 from finetune.train import detect_precision
 
@@ -118,6 +118,8 @@ def harness_args(base: str, precision: str, adapter: str | None = None) -> str:
     A 0.8B model in fp32 does not leave room for the batch on a 4 GB GPU.
     """
     dtype = {"bf16": "bfloat16", "fp16": "float16", "fp32": "float32"}[precision]
+    if adapter and is_full_model(adapter):
+        base, adapter = adapter, None
     args = f"pretrained={base},dtype={dtype}"
     return f"{args},peft={adapter}" if adapter else args
 

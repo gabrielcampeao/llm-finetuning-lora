@@ -61,7 +61,9 @@ def test_validation_has_new_messages_and_leaves_the_training_file_alone():
 
 
 def test_validation_counts_toward_the_examples_an_intent_needs():
-    with pytest.raises(ValueError, match="card arrival has only 5 usable examples, not 6"):
+    with pytest.raises(
+        ValueError, match="only 5 usable messages, not 4 for training and 2 for validation"
+    ):
         split(per_intent=4, validation=2)
 
 

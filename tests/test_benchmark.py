@@ -96,3 +96,8 @@ def test_both_models_run_in_the_same_precision():
     assert base == "pretrained=m,dtype=float16"
     assert tuned == f"{base},peft=outputs/a"
     assert harness_args("m", "fp32") == "pretrained=m,dtype=float32"
+
+
+def test_a_model_trained_in_full_is_loaded_as_a_model_and_not_as_an_adapter(tmp_path):
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+    assert harness_args("m", "fp16", str(tmp_path)) == f"pretrained={tmp_path},dtype=float16"
