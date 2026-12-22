@@ -252,6 +252,22 @@ rank 16 LoRA and batches of 16 by 96 tokens.
 **Fix.** `detect_precision()` asks torch with `including_emulation=False`, so these GPUs
 use fp16. A test runs it against a GPU that imitates bf16.
 
+### Bug 19. Qwen3.5 stopped on a GPU before the first step
+
+**What happened.** On Windows with an NVIDIA GPU, training Qwen3.5 ended with
+`ModuleNotFoundError: No module named 'triton'`. This project never asks for triton.
+
+**How it was found.** By running the quick start on a GPU. The first runs of this project
+were on a CPU, where the problem does not show up.
+
+**Why.** Recent transformers versions download faster layers ("kernels") from the Hugging
+Face Hub and run them by default. The one for the linear attention of Qwen3.5 needs triton,
+which a plain install does not bring.
+
+**Fix.** The package sets `USE_HUB_KERNELS=NO` unless you set it yourself. Results then
+depend only on the installed versions, and no code is downloaded in the middle of a run.
+With triton installed, `USE_HUB_KERNELS=YES` turns the faster layers back on.
+
 ## Forgetting check
 
 Learning a new task can make a model worse at what it already knew. The Qwen3.5 0.8B

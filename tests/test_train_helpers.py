@@ -1,3 +1,4 @@
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -52,3 +53,14 @@ def test_emulated_bf16_is_not_used(monkeypatch, cuda, native, expected):
     cuda_module = SimpleNamespace(is_available=lambda: cuda, is_bf16_supported=is_bf16_supported)
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=cuda_module))
     assert detect_precision() == expected
+
+
+@pytest.mark.parametrize(("before", "after"), [(None, "NO"), ("YES", "YES")])
+def test_hub_kernels_are_off_unless_asked_for(monkeypatch, before, after):
+    if before is None:
+        monkeypatch.delenv("USE_HUB_KERNELS", raising=False)
+    else:
+        monkeypatch.setenv("USE_HUB_KERNELS", before)
+    code = "import finetune, os; print(os.environ['USE_HUB_KERNELS'])"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == after

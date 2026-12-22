@@ -22,6 +22,8 @@ All notable changes to this project are listed here. The format follows
 ### Fixed
 * GPUs that only imitate bf16, such as the GTX 10 series and the free Colab T4, now train
   in fp16. On a GTX 1050 Ti each step had been 41 % slower
+* Training Qwen3.5 on a GPU no longer stops with `No module named 'triton'`. The faster
+  layers that transformers downloads by default are off unless `USE_HUB_KERNELS=YES`
 * A benchmark task with several answer filters was compared across different filters
 
 ## [0.7.0] 2026-12-03
