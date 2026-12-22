@@ -170,8 +170,8 @@ python -m finetune.evaluate --base HuggingFaceTB/SmolLM2-135M \
   --data outputs/banking77/test.jsonl --max-new-tokens 16 --batch-size 32
 ```
 
-Every score comes with its 95% interval, and each adapter is compared with the base model
-question by question. Repeat `--adapter` to test several in one run.
+Every score comes with its 95% interval. Each adapter is compared with the base model and
+with the other adapters, question by question.
 
 ### Installed commands
 

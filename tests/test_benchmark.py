@@ -6,7 +6,7 @@ from finetune.benchmark import compare, format_table, pick_metric
 
 
 def harness_output(task, scores, metric="acc_norm"):
-    samples = [{"doc_id": i, metric: s} for i, s in enumerate(scores)]
+    samples = [{"doc_id": i, "filter": "none", metric: s} for i, s in enumerate(scores)]
     return {
         "results": {task: {f"{metric},none": sum(scores) / len(scores)}},
         "samples": {task: samples},
@@ -42,6 +42,22 @@ def test_questions_are_matched_by_id_and_not_by_position():
     tuned["samples"]["piqa"].reverse()
     (row,) = compare(base, tuned)
     assert row.p_value == 1.0
+
+
+def test_only_the_samples_of_the_chosen_filter_are_compared():
+    """gsm8k grades every answer twice, and lm-eval logs both grades with the same doc_id."""
+
+    def output(strict, flexible):
+        samples = [
+            {"doc_id": i, "filter": name, "exact_match": score}
+            for name, scores in (("strict-match", strict), ("flexible-extract", flexible))
+            for i, score in enumerate(scores)
+        ]
+        results = {"exact_match,strict-match": 0.0, "exact_match,flexible-extract": 0.0}
+        return {"results": {"gsm8k": results}, "samples": {"gsm8k": samples}}
+
+    (row,) = compare(output([1.0, 0.0], [1.0, 1.0]), output([0.0, 0.0], [1.0, 1.0]))
+    assert (row.n, row.base, row.tuned) == (2, 0.5, 0.0)
 
 
 def test_different_questions_are_an_error():

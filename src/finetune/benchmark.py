@@ -73,9 +73,11 @@ def compare(base: dict, tuned: dict) -> list[Row]:
     """Compare two lm-eval outputs task by task, matching the questions by their id."""
     rows = []
     for task in sorted(set(base["samples"]) & set(tuned["samples"])):
-        metric = pick_metric(base["results"][task]).split(",")[0]
-        before = {s["doc_id"]: float(s[metric]) for s in base["samples"][task]}
-        after = {s["doc_id"]: float(s[metric]) for s in tuned["samples"][task]}
+        metric, _, chosen = pick_metric(base["results"][task]).partition(",")
+        before, after = (
+            {s["doc_id"]: float(s[metric]) for s in run["samples"][task] if s["filter"] == chosen}
+            for run in (base, tuned)
+        )
         if before.keys() != after.keys():
             raise ValueError(f"{task}: the two runs answered different questions.")
         first = [before[i] for i in sorted(before)]

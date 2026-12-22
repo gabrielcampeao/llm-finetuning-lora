@@ -115,7 +115,7 @@ def test_batched_answers_match_one_at_a_time(trained_adapter):
     assert generate_batch(tok, model, records, 6) == single
 
 
-def test_evaluate_compares_several_adapters_with_the_base(trained_adapter, tmp_path, monkeypatch):
+def test_evaluate_compares_several_adapters(trained_adapter, tmp_path, monkeypatch, capsys):
     from finetune import evaluate
 
     save = tmp_path / "scores.json"
@@ -137,6 +137,7 @@ def test_evaluate_compares_several_adapters_with_the_base(trained_adapter, tmp_p
     assert "p_vs_base" not in results["base"]
     assert 0 <= results["copy"]["p_vs_base"] <= 1
     assert results["copy"]["predictions"] == results[trained_adapter.name]["predictions"]
+    assert f"copy against {trained_adapter.name}: +0.000, p = 1.0000" in capsys.readouterr().out
 
 
 def _train(tmp_path_factory, dataset, extra=""):

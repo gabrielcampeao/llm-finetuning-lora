@@ -2,7 +2,8 @@
 
 Every score comes with its 95% interval. A test with a handful of questions gives a
 wide one, and then a better score can be luck. The p value compares each adapter with
-the base model question by question.
+the base model question by question. With several adapters, each pair gets its own test:
+two that both beat the base model can still be equally good.
 
 Usage:
     python -m finetune.evaluate --base HuggingFaceTB/SmolLM2-135M \
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from itertools import combinations
 from pathlib import Path
 
 from finetune.data import build_prompt, load_jsonl
@@ -60,6 +62,10 @@ def label_adapters(adapters: list[str]) -> list[str]:
     return names
 
 
+def p_text(p: float) -> str:
+    return f"{p:.4f}" if p >= 0.0001 else "<0.0001"
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Evaluate base vs. fine-tuned model")
     p.add_argument("--base", required=True)
@@ -74,6 +80,7 @@ def main() -> None:
     records = load_jsonl(a.data)
     refs = [r["output"] for r in records]
     results: dict[str, dict] = {}
+    hits: dict[str, list[float]] = {}
     width = max(12, *(len(label) + 2 for label in labels))
     print(f"{len(records)} questions")
     print(f"{'model':<{width}}{'exact_match':>12}{'95% interval':>18}{'token_f1':>10}{'p':>9}")
@@ -81,16 +88,20 @@ def main() -> None:
         preds = answer_all(a.base, adapter, records, a.max_new_tokens, a.batch_size)
         row: dict = score(preds, refs)
         interval = f"{row['exact_match_low']:.3f} to {row['exact_match_high']:.3f}"
-        p_text = ""
+        hits[label] = list(map(exact_match, preds, refs))
+        against_base = ""
         if adapter is not None:
-            before = list(map(exact_match, results["base"]["predictions"], refs))
-            row["p_vs_base"] = mcnemar_p_value(before, list(map(exact_match, preds, refs)))
-            p_text = f"{row['p_vs_base']:.4f}" if row["p_vs_base"] >= 0.0001 else "<0.0001"
+            row["p_vs_base"] = mcnemar_p_value(hits["base"], hits[label])
+            against_base = p_text(row["p_vs_base"])
         print(
             f"{label:<{width}}{row['exact_match']:>12.3f}{interval:>18}"
-            f"{row['token_f1']:>10.3f}{p_text:>9}"
+            f"{row['token_f1']:>10.3f}{against_base:>9}"
         )
         results[label] = {**row, "predictions": preds}
+    for first, second in combinations(labels, 2):
+        change = results[second]["exact_match"] - results[first]["exact_match"]
+        p_pair = p_text(mcnemar_p_value(hits[first], hits[second]))
+        print(f"{second} against {first}: {change:+.3f}, p = {p_pair}")
     if a.save:
         Path(a.save).write_text(json.dumps(results, indent=2), encoding="utf-8")
 
