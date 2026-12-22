@@ -351,6 +351,8 @@ how each one was fixed.
 
 * Hu et al., *LoRA: Low Rank Adaptation of Large Language Models* (2021), [arXiv:2106.09685](https://arxiv.org/abs/2106.09685)
 * Dettmers et al., *QLoRA: Efficient Finetuning of Quantized LLMs* (2023), [arXiv:2305.14314](https://arxiv.org/abs/2305.14314)
+* Kalajdzievski, *A Rank Stabilization Scaling Factor for Fine Tuning with LoRA* (2023), [arXiv:2312.03732](https://arxiv.org/abs/2312.03732)
+* Liu et al., *DoRA: Weight Decomposed Low Rank Adaptation* (2024), [arXiv:2402.09353](https://arxiv.org/abs/2402.09353)
 * Hugging Face [PEFT](https://github.com/huggingface/peft) and [TRL](https://github.com/huggingface/trl)
 
 ## Sister projects

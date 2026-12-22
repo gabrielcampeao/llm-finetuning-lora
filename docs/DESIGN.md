@@ -222,7 +222,28 @@ complete so the score can be compared with other people's. The dataset version i
 **Known limit.** Banking77 has been public since 2020, so a base model may have seen it.
 That affects every recipe equally, so comparisons between them still hold.
 
-## 26. What is deliberately left out?
+## 26. How are fine tuning recipes compared?
+
+A recipe can win for reasons that have nothing to do with the recipe. Each rule below
+removes one of them.
+
+* **Every recipe gets its own learning rate.** Full training needs a much smaller one than
+  LoRA, and rsLoRA changes the size of the update. One shared rate would favor whichever
+  recipe it happened to suit. The rate is chosen on validation messages from seed 0.
+* **The test set is used once.** Only the chosen rate is tested, on seeds 1 to 5, which had
+  no part in the choice.
+* **Same number of weights.** Reaching more layers also adds weights. Attention at rank 42
+  has about as many trained weights as all layers at rank 16, so the rows separate where the
+  weights are from how many there are.
+* **Two sources of luck.** Each seed draws other training messages and another start. The
+  interval of a change adds the noise between seeds to the noise between questions.
+* **A reference without a language model.** Word counts with a linear classifier train in
+  seconds on a CPU. A recipe that loses to that is not worth a GPU on this task.
+
+The intervals are not corrected for making six comparisons, so one of them landing just
+beside zero is weak evidence.
+
+## 27. What is deliberately left out?
 
 * Multi GPU training (DeepSpeed, FSDP): not needed for adapters on models up to 8B.
 * Experiment tracking servers: switching `report_to` to `wandb` or `mlflow` is one line.

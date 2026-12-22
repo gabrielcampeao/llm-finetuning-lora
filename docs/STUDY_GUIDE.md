@@ -75,6 +75,19 @@ What you get in practice:
 In this project's real run, LoRA trained **1.84 million of 136 million weights
 (1.35 %)**.
 
+### Variations you can switch on
+
+Each one is a line in the config, under `lora:` unless noted.
+
+| Setting | What changes | When it may help |
+|---|---|---|
+| `target_modules` with the MLP layers | The adapter also reaches `gate_proj`, `up_proj` and `down_proj`, not only attention | The first thing to try: most of the weights are there |
+| `use_rslora: true` | Scales the update by `alpha / sqrt(r)` instead of `alpha / r` | High ranks. With the usual scaling, raising `r` shrinks the update |
+| `use_dora: true` | Learns the size of each weight column apart from its direction | Low ranks. It costs time in every step |
+| `method: full` (top level) | Trains every weight, without an adapter | As a reference. The output is a whole model, not a small file |
+
+`scripts/compare_recipes.py` measures them against each other on a public dataset.
+
 > **Check yourself.** What does raising `r` from 16 to 64 cost, and what might it buy?
 
 ## 5. QLoRA: making the frozen part smaller
