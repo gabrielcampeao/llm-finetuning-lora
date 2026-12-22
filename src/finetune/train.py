@@ -1,4 +1,4 @@
-"""Supervised fine-tuning (SFT) with LoRA/QLoRA.
+"""Supervised fine-tuning (SFT) with LoRA/QLoRA, or on every weight with `method: full`.
 
 Usage:
     python -m finetune.train --config configs/tinyllama-lora.yaml
@@ -11,7 +11,7 @@ import json
 import math
 from pathlib import Path
 
-from finetune.config import TrainingSettings, load_config
+from finetune.config import Config, TrainingSettings, load_config
 from finetune.data import build_prompt, load_jsonl, to_prompt_completion
 from finetune.models import missing_target_modules
 
@@ -67,6 +67,22 @@ def warmup_steps(n_train: int, t: TrainingSettings) -> int:
     return math.ceil(total * t.warmup_ratio)
 
 
+def peft_settings(cfg: Config):
+    """Translate the lora section into PEFT's own config class."""
+    from peft import LoraConfig
+
+    return LoraConfig(
+        r=cfg.lora.r,
+        lora_alpha=cfg.lora.alpha,
+        lora_dropout=cfg.lora.dropout,
+        target_modules=cfg.lora.target_modules,
+        use_rslora=cfg.lora.use_rslora,
+        use_dora=cfg.lora.use_dora,
+        bias="none",
+        task_type="CAUSAL_LM",
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="LoRA/QLoRA fine-tuning")
     parser.add_argument("--config", required=True)
@@ -79,7 +95,7 @@ def main() -> None:
     # Heavy imports live here so config/data stay testable without a GPU.
     import torch
     from datasets import Dataset
-    from peft import LoraConfig, prepare_model_for_kbit_training
+    from peft import prepare_model_for_kbit_training
     from transformers import (
         AutoModelForCausalLM,
         AutoTokenizer,
@@ -97,6 +113,7 @@ def main() -> None:
         precision
     ]
     print(f"Precision: {precision}")
+    full = cfg.method == "full"
     if cfg.use_4bit and not has_cuda:
         raise SystemExit("use_4bit=true requires a CUDA GPU. Set use_4bit: false to run on CPU.")
 
@@ -123,7 +140,9 @@ def main() -> None:
     model = AutoModelForCausalLM.from_pretrained(
         cfg.model_name,
         quantization_config=quant,
-        dtype=compute_dtype,
+        # Trained weights stay in fp32: a small update rounds to zero in half precision.
+        # PEFT already does this for the LoRA layers.
+        dtype=torch.float32 if full else compute_dtype,
         device_map="auto" if has_cuda else None,
     )
     if cfg.use_4bit:
@@ -133,7 +152,7 @@ def main() -> None:
     # a run that silently trains fewer layers than intended.
     module_names = [n for n, _ in model.named_modules()]
     targets = cfg.lora.target_modules or ["q_proj", "v_proj"]  # set by resolve_preset()
-    missing = missing_target_modules(module_names, targets)
+    missing = [] if full else missing_target_modules(module_names, targets)
     if missing:
         available = sorted({n.rsplit(".", 1)[-1] for n in module_names if "proj" in n})
         raise SystemExit(
@@ -149,14 +168,6 @@ def main() -> None:
         split = ds.train_test_split(test_size=cfg.val_split, seed=cfg.seed)
         ds, eval_ds = split["train"], split["test"]
 
-    lora = LoraConfig(
-        r=cfg.lora.r,
-        lora_alpha=cfg.lora.alpha,
-        lora_dropout=cfg.lora.dropout,
-        target_modules=targets,
-        bias="none",
-        task_type="CAUSAL_LM",
-    )
     t = cfg.training
     # Early stopping (offered by hosted services too) needs a validation set and keeps
     # the checkpoint with the lowest validation loss instead of the last one. The
@@ -173,7 +184,7 @@ def main() -> None:
         logging_steps=t.logging_steps,
         lr_scheduler_type="cosine",
         eval_strategy="epoch" if eval_ds is not None else "no",
-        save_strategy="epoch",
+        save_strategy="epoch" if early_stop else "no",  # only early stopping reads them back
         bf16=precision == "bf16",
         fp16=precision == "fp16",
         max_length=cfg.max_seq_length,
@@ -194,18 +205,19 @@ def main() -> None:
         args=sft_args,
         train_dataset=ds,
         eval_dataset=eval_ds,
-        peft_config=lora,
+        peft_config=None if full else peft_settings(cfg),
         processing_class=tokenizer,
         callbacks=callbacks,
     )
-    trainer.model.print_trainable_parameters()  # type: ignore[union-attr,operator]
+    if not full:
+        trainer.model.print_trainable_parameters()  # type: ignore[union-attr,operator]
     trainer.train()
     trainer.save_model(cfg.output_dir)
     tokenizer.save_pretrained(cfg.output_dir)
     # Keep the loss history next to the adapter so it can be plotted later.
     history = Path(cfg.output_dir) / "log_history.json"
     history.write_text(json.dumps(trainer.state.log_history, indent=2), encoding="utf-8")
-    print(f"LoRA adapter saved to {cfg.output_dir}")
+    print(f"{'Model' if full else 'LoRA adapter'} saved to {cfg.output_dir}")
 
 
 if __name__ == "__main__":

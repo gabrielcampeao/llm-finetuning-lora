@@ -22,6 +22,8 @@ class LoraSettings:
     # None = take them from the preset (or q_proj/v_proj without a preset).
     # A list of layer names, "all-linear", or a regex string, as PEFT accepts.
     target_modules: list[str] | str | None = None
+    use_rslora: bool = False  # scale by alpha / sqrt(r) instead of alpha / r
+    use_dora: bool = False  # learn the size of each weight column apart from its direction
 
 
 @dataclass
@@ -50,6 +52,7 @@ class Config:
     model_name: str = ""  # Hugging Face id; optional when a preset is given
     preset: str = ""  # name from finetune.models.PRESETS (python -m finetune.models)
     base_adapter: str = ""  # DPO only: SFT adapter merged into the model before DPO
+    method: str = "lora"  # "full" trains every weight and ignores the lora section
     use_4bit: bool = False
     max_seq_length: int = 512
     val_split: float = 0.1
@@ -73,6 +76,10 @@ class Config:
     def validate(self) -> None:
         if not self.model_name:
             raise ValueError("Set model_name or preset (see: python -m finetune.models).")
+        if self.method not in ("lora", "full"):
+            raise ValueError(f"method must be lora or full, got {self.method!r}.")
+        if self.method == "full" and self.use_4bit:
+            raise ValueError("method: full cannot train 4 bit weights. Set use_4bit: false.")
         targets = self.lora.target_modules
         if not targets or not (
             isinstance(targets, str)

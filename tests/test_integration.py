@@ -268,3 +268,40 @@ def test_pref_eval_cli_end_to_end(trained_adapter, dpo_adapter, capsys, monkeypa
     pref_eval.main()
     out = capsys.readouterr().out
     assert "implicit reward" in out and "base" in out
+
+
+def train_with(tmp_path, body):
+    from finetune import train
+
+    cfg = tmp_path / "c.yaml"
+    cfg.write_text(
+        f"model_name: {TINY_MODEL}\ndataset_path: data/support_sample.jsonl\n"
+        f"output_dir: {(tmp_path / 'out').as_posix()}\nmax_seq_length: 128\nval_split: 0.0\n"
+        f"training:\n  epochs: 1\n  batch_size: 8\n  gradient_accumulation_steps: 1\n{body}",
+        encoding="utf-8",
+    )
+    old = sys.argv
+    sys.argv = ["train", "--config", str(cfg)]
+    try:
+        train.main()
+    finally:
+        sys.argv = old
+    return tmp_path / "out"
+
+
+def test_lora_variants_reach_the_adapter(tmp_path):
+    out = train_with(tmp_path, "lora:\n  r: 4\n  use_rslora: true\n  use_dora: true\n")
+    conf = json.loads((out / "adapter_config.json").read_text(encoding="utf-8"))
+    assert (conf["use_rslora"], conf["use_dora"]) == (True, True)
+
+
+def test_full_training_saves_a_model_that_evaluation_can_load(tmp_path):
+    from finetune.infer import generate, load_model
+
+    out = train_with(tmp_path, "method: full\n")
+    assert not (out / "adapter_config.json").exists()
+    tok, model = load_model(TINY_MODEL, str(out))
+    assert isinstance(generate(tok, model, {"instruction": "Hi", "input": ""}, 3), str)
+    _, base = load_model(TINY_MODEL, None)
+    name = "model.layers.0.mlp.up_proj.weight"
+    assert not (model.state_dict()[name].cpu() == base.state_dict()[name].cpu()).all()

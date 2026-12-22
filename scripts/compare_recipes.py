@@ -1,0 +1,206 @@
+"""Compare fine tuning recipes on Banking77 with the same data, seeds and test questions.
+
+For each recipe, the learning rate is chosen on the validation file of seed 0. The chosen
+rate is then trained on seeds 1 to 3, each with its own training sample, and only those
+models see the test set. Finished runs are kept in the output file, so a stopped
+experiment continues where it was.
+
+Usage (needs the requirements-eval.txt extra and is meant for a GPU):
+    for s in 0 1 2 3; do
+      python -m finetune.public_data --out outputs/banking77/seed$s --seed $s
+    done
+    python scripts/compare_recipes.py --out docs/recipes_banking77.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import gc
+import json
+import math
+import shutil
+import sys
+import time
+from pathlib import Path
+
+import yaml
+
+from finetune import train
+from finetune.data import load_jsonl
+from finetune.evaluate import answer_all
+from finetune.metrics import Z_95, exact_match
+
+MODEL = "HuggingFaceTB/SmolLM2-135M"
+DATA = Path("outputs/banking77")
+RUNS = Path("outputs/recipes")
+ATTENTION = ["q_proj", "k_proj", "v_proj", "o_proj"]
+ALL_LAYERS = [*ATTENTION, "gate_proj", "up_proj", "down_proj"]
+LORA_RATES = [2e-4, 6e-4, 2e-3, 6e-3]
+FULL_RATES = [2e-5, 6e-5, 2e-4, 6e-4]
+SEEDS = [1, 2, 3]
+
+BASELINE = "attention, rank 16"
+RECIPES: dict[str, dict] = {
+    BASELINE: {"lora": {"r": 16, "alpha": 32, "target_modules": ATTENTION}},
+    "attention, rank 42": {"lora": {"r": 42, "alpha": 84, "target_modules": ATTENTION}},
+    "all layers, rank 16": {"lora": {"r": 16, "alpha": 32, "target_modules": ALL_LAYERS}},
+    "all layers, rank 16, DoRA": {
+        "lora": {"r": 16, "alpha": 32, "target_modules": ALL_LAYERS, "use_dora": True}
+    },
+    "all layers, rank 128": {"lora": {"r": 128, "alpha": 32, "target_modules": ALL_LAYERS}},
+    "all layers, rank 128, rsLoRA": {
+        "lora": {"r": 128, "alpha": 32, "target_modules": ALL_LAYERS, "use_rslora": True}
+    },
+    "full training": {"method": "full"},
+}
+
+
+def train_once(recipe: str, rate: float, seed: int, epochs: int) -> tuple[Path, float]:
+    out = RUNS / f"{recipe.replace(', ', '_').replace(' ', '-')}-{rate:g}-seed{seed}"
+    config = {
+        "model_name": MODEL,
+        "dataset_path": (DATA / f"seed{seed}" / "train.jsonl").as_posix(),
+        "output_dir": out.as_posix(),
+        "max_seq_length": 192,
+        "val_split": 0.0,
+        "seed": seed,
+        "training": {
+            "epochs": epochs,
+            "batch_size": 16,
+            "gradient_accumulation_steps": 1,
+            "learning_rate": rate,
+        },
+        **RECIPES[recipe],
+    }
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / "recipe.yaml"
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    before, sys.argv = sys.argv, ["train", "--config", str(path)]
+    started = time.perf_counter()
+    try:
+        train.main()
+    finally:
+        sys.argv = before
+        free_memory()
+    return out, time.perf_counter() - started
+
+
+def free_memory() -> None:
+    import torch
+
+    gc.collect()
+    torch.cuda.empty_cache()
+
+
+def grade(model_dir: Path, data: Path) -> str:
+    """Return one character per question: 1 for the right intent, 0 for anything else."""
+    records = load_jsonl(data)
+    answers = answer_all(MODEL, str(model_dir), records, max_new_tokens=12, batch_size=64)
+    free_memory()
+    return "".join(
+        str(int(exact_match(a, r["output"]))) for a, r in zip(answers, records, strict=True)
+    )
+
+
+def classic_baseline(seed: int) -> str:
+    """Word and letter counts with a linear SVM: what you get without a language model."""
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.pipeline import make_pipeline, make_union
+    from sklearn.svm import LinearSVC
+
+    folder = DATA / f"seed{seed}"
+    rows, test = load_jsonl(folder / "train.jsonl"), load_jsonl(folder / "test.jsonl")
+    model = make_pipeline(
+        make_union(
+            TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True),
+            TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), sublinear_tf=True),
+        ),
+        LinearSVC(),
+    )
+    model.fit([r["input"] for r in rows], [r["output"] for r in rows])
+    guesses = model.predict([r["input"] for r in test])
+    return "".join(str(int(g == r["output"])) for g, r in zip(guesses, test, strict=True))
+
+
+def accuracy(hits: str) -> float:
+    return hits.count("1") / len(hits)
+
+
+def paired_change(first: list[str], second: list[str]) -> tuple[float, float, float]:
+    """Mean change with its 95% interval over questions, averaging each one over the seeds."""
+    changes = [
+        sum(int(b) - int(a) for a, b in zip(before, after, strict=True)) / len(first)
+        for before, after in zip(zip(*first, strict=True), zip(*second, strict=True), strict=True)
+    ]
+    n = len(changes)
+    mean = sum(changes) / n
+    margin = Z_95 * math.sqrt(sum((c - mean) ** 2 for c in changes) / (n - 1) / n)
+    return mean, mean - margin, mean + margin
+
+
+def summary(results: dict) -> str:
+    """Return the results as a Markdown table, each recipe against the baseline."""
+    lines = [
+        "| Recipe | Learning rate | Accuracy | Each seed | Change from the first row |",
+        "|---|---|---|---|---|",
+    ]
+    reference = [results["test"][BASELINE][str(seed)]["hits"] for seed in SEEDS]
+    for name, runs in results["test"].items():
+        hits = [runs[str(seed)]["hits"] for seed in SEEDS]
+        scores = [accuracy(h) for h in hits]
+        rate = results["chosen"].get(name)
+        change = ""
+        if name != BASELINE:
+            mean, low, high = paired_change(reference, hits)
+            change = f"{100 * mean:+.1f} ({100 * low:+.1f} to {100 * high:+.1f})"
+        lines.append(
+            f"| {name} | {'' if rate is None else f'{rate:g}'} | {sum(scores) / len(scores):.1%} | "
+            f"{', '.join(f'{s:.1%}' for s in scores)} | {change} |"
+        )
+    return "\n".join(lines)
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description="Compare fine tuning recipes on Banking77")
+    p.add_argument("--out", default="docs/recipes_banking77.json")
+    p.add_argument("--epochs", type=int, default=5)
+    a = p.parse_args()
+    out = Path(a.out)
+    results: dict = {"model": MODEL, "epochs": a.epochs, "validation": {}, "chosen": {}, "test": {}}
+    if out.exists():
+        results = json.loads(out.read_text(encoding="utf-8"))
+        if (results["model"], results["epochs"]) != (MODEL, a.epochs):
+            raise SystemExit(f"{out} holds runs with other settings. Choose another --out.")
+
+    def save() -> None:
+        out.write_text(json.dumps(results, indent=1), encoding="utf-8", newline="\n")
+
+    for recipe, settings in RECIPES.items():
+        scores = results["validation"].setdefault(recipe, {})
+        for rate in FULL_RATES if settings.get("method") == "full" else LORA_RATES:
+            if f"{rate:g}" not in scores:
+                folder, _ = train_once(recipe, rate, 0, a.epochs)
+                hits = grade(folder, DATA / "seed0" / "validation.jsonl")
+                shutil.rmtree(folder)
+                scores[f"{rate:g}"] = accuracy(hits)
+                save()
+                print(f"validation | {recipe} | {rate:g} | {accuracy(hits):.3f}", flush=True)
+        results["chosen"][recipe] = float(max(scores, key=lambda rate: scores[rate]))
+        runs = results["test"].setdefault(recipe, {})
+        for seed in SEEDS:
+            if str(seed) not in runs:
+                folder, seconds = train_once(recipe, results["chosen"][recipe], seed, a.epochs)
+                hits = grade(folder, DATA / f"seed{seed}" / "test.jsonl")
+                shutil.rmtree(folder)
+                runs[str(seed)] = {"seconds": round(seconds, 1), "hits": hits}
+                save()
+                print(f"test | {recipe} | seed {seed} | {accuracy(hits):.3f}", flush=True)
+    classic = results["test"].setdefault("TF-IDF and linear SVM", {})
+    for seed in SEEDS:
+        classic.setdefault(str(seed), {"hits": classic_baseline(seed)})
+    save()
+    print(summary(results))
+
+
+if __name__ == "__main__":
+    main()
