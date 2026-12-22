@@ -38,3 +38,20 @@ def test_results_from_other_settings_are_refused(tmp_path):
     assert recipes.load_results(path, epochs=5) == json.loads(path.read_text(encoding="utf-8"))
     with pytest.raises(SystemExit, match="other settings"):
         recipes.load_results(path, epochs=3)
+
+
+def search(accuracy_of):
+    scores = {}
+    while (rate := recipes.next_rate([1, 3, 10, 30], scores)) is not None:
+        scores[f"{rate:g}"] = accuracy_of[rate]
+    return list(scores)
+
+
+def test_rate_search_moves_toward_the_better_side_and_stops():
+    assert search({1: 0.5, 3: 0.8, 10: 0.9, 30: 0.0}) == ["3", "10", "30"]
+    assert search({1: 0.9, 3: 0.8, 10: 0.7, 30: 0.0}) == ["3", "10", "1"]
+
+
+def test_rate_search_accepts_runs_from_a_full_search():
+    done = {"1": 0.5, "3": 0.8, "10": 0.9, "30": 0.0}
+    assert recipes.next_rate([1, 3, 10, 30], done) is None

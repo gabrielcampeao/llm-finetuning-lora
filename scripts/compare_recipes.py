@@ -105,6 +105,20 @@ def grade(model_dir: Path, data: Path) -> str:
     )
 
 
+def next_rate(rates: list[float], scores: dict[str, float]) -> float | None:
+    """Return the next of four rates to try, or None when the search is over.
+
+    The two in the middle come first, and then the one beyond the better of them. This
+    assumes one peak: the fourth rate lies past the worse one and is left out.
+    """
+    first, left, right, last = rates
+    for rate in (left, right):
+        if f"{rate:g}" not in scores:
+            return rate
+    edge = last if scores[f"{right:g}"] >= scores[f"{left:g}"] else first
+    return None if f"{edge:g}" in scores else edge
+
+
 def classic_baseline(seed: int) -> str:
     """Word and letter counts with a linear SVM: what you get without a language model."""
     from sklearn.feature_extraction.text import TfidfVectorizer
@@ -199,14 +213,14 @@ def main() -> None:
     results = load_results(out, a.epochs)
     for recipe, settings in RECIPES.items():
         scores = results["validation"].setdefault(recipe, {})
-        for rate in FULL_RATES if settings.get("method") == "full" else LORA_RATES:
-            if f"{rate:g}" not in scores:
-                folder, _ = train_once(recipe, rate, 0, a.epochs)
-                hits = grade(folder, DATA / "seed0" / "validation.jsonl")
-                shutil.rmtree(folder)
-                scores[f"{rate:g}"] = accuracy(hits)
-                save_results(out, results)
-                print(f"validation | {recipe} | {rate:g} | {accuracy(hits):.3f}", flush=True)
+        rates = FULL_RATES if settings.get("method") == "full" else LORA_RATES
+        while (rate := next_rate(rates, scores)) is not None:
+            folder, _ = train_once(recipe, rate, 0, a.epochs)
+            hits = grade(folder, DATA / "seed0" / "validation.jsonl")
+            shutil.rmtree(folder)
+            scores[f"{rate:g}"] = accuracy(hits)
+            save_results(out, results)
+            print(f"validation | {recipe} | {rate:g} | {accuracy(hits):.3f}", flush=True)
         results["chosen"][recipe] = float(max(scores, key=lambda rate: scores[rate]))
         runs = results["test"].setdefault(recipe, {})
         for seed in SEEDS:
