@@ -7,15 +7,10 @@
 
 # LLM Fine Tuning with LoRA and QLoRA
 
-**Teach a language model your own task on a single GPU, or even a laptop CPU.<br/>Every design choice is explained, every bug found in testing is documented.**
-
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
-![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Transformers%205-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black)
-![PEFT](https://img.shields.io/badge/PEFT-LoRA%20%7C%20QLoRA-8A2BE2?style=for-the-badge)
-![TRL](https://img.shields.io/badge/TRL-SFTTrainer-FF6F00?style=for-the-badge)
+**Teach a small language model your own task on one cheap GPU, or even a laptop CPU.<br/>Every result is measured, every design choice explained, every bug documented.**
 
 ![CI](https://github.com/gabrielcampeao/llm-finetuning-lora/actions/workflows/ci.yml/badge.svg)
+![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
 ![Tests](https://img.shields.io/badge/tests-176%20passing-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-90%25-brightgreen)
 ![Ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)
@@ -25,45 +20,38 @@
 
 ---
 
-## Results from a real run
+A general language model does not know your labels, your policies or your tone. Fine tuning teaches it, and LoRA makes that cheap: it trains about 1% of the weights and leaves the rest alone. This project is the whole path on hardware you may already own, from checking the data to testing whether the result is really better.
 
-These come from an actual training run in this repository (SmolLM2 135M, LoRA, laptop
-CPU, about one minute), not from illustrations.
+## What it does well, and what it does not
 
-<table>
-<tr>
-<td><img src="docs/images/loss_curve.png" alt="Loss curve"/></td>
-<td><img src="docs/images/eval_comparison.png" alt="Base vs fine tuned"/></td>
-</tr>
-</table>
+| Question | Measured result | Where |
+|---|---|---|
+| Does a small model learn a real task? | From 0% to **85.5%** on 3,080 bank messages with 77 possible intents | [public dataset](#measure-it-on-a-public-dataset) |
+| Is that better than something simple? | Yes, by 2.6 points. A linear classifier on word counts gets 82.8% | [public dataset](#measure-it-on-a-public-dataset) |
+| What does it take? | 10 minutes of training on a GTX 1050 Ti with 4 GB | [public dataset](#measure-it-on-a-public-dataset) |
+| Does the model forget other things? | No loss found on 4,214 questions about science and everyday objects, with the Qwen3.5 0.8B demo model | [testing report](docs/TESTING.md#forgetting-check) |
+| Does the second stage, DPO, help? | Not proven. It ranked 7 of 8 pairs correctly, the same as before | [demo results](#results-of-the-demo) |
 
-On questions the model **never saw during training**, exact match went from 1 of 6 to
-3 of 6 and token F1 from 0.26 to 0.61, while only **1.35 % of the weights** were trained.
+**Good for** learning how fine tuning works, and for tasks where the answer is text in your own format. **Not worth it for** plain labels alone: the linear classifier above trains in seconds and stays within 3 points.
 
-**This is a demo, not a measurement.** With six questions the 95% interval of the tuned
-score goes from 0.19 to 0.81, and two equally good models would show a gap this big half
-of the time (McNemar test, p = 0.50). To find out whether a change to the training really
-helps, use the [public test with 3,080 questions](#measure-it-on-a-public-dataset).
+## Try it
 
-The same pipeline on the newer **Qwen3.5 0.8B** reaches **0.77 token F1** in under 3 minutes
-on CPU. Trained again on a GPU and asked 4,214 questions about other subjects, it lost
-nothing that could be measured. PIQA stayed the same, within about half a point, and ARC
-Easy went up by 3 points:
+The install downloads PyTorch, so it takes a few minutes. Training takes one or two, on a CPU:
 
-<table>
-<tr>
-<td><img src="docs/images/model_comparison.png" alt="Model comparison"/></td>
-<td><img src="docs/images/benchmark_forgetting.png" alt="Forgetting check"/></td>
-</tr>
-</table>
+```bash
+git clone https://github.com/gabrielcampeao/llm-finetuning-lora.git
+cd llm-finetuning-lora
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+export PYTHONPATH=src                                  # Windows: set PYTHONPATH=src
 
-A second stage, **DPO preference tuning**, then teaches the model which of two answers is
-better. On 8 held out pairs it pushed bad answers down a little (minus 0.26 log
-probability) and left good ones in place. The SFT model already ranked 7 of the 8 pairs
-correctly by implicit reward, and so did the DPO model, so this run shows the direction of
-the training and not a better ranking:
+python -m finetune.train --config configs/smollm-cpu.yaml
+python -m finetune.infer --base HuggingFaceTB/SmolLM2-135M \
+  --adapter outputs/smollm-support-lora \
+  --instruction "Classify the sentiment of the message." --input "Loved it!"
+```
 
-<p align="center"><img src="docs/images/dpo_idea.png" alt="What DPO did" width="560"/></p>
+It answers `Positive`. The [quick start](#quick-start) goes on from here: evaluation, the forgetting check, DPO and the charts.
 
 ## Where to start
 
@@ -226,6 +214,46 @@ policies. `data/support_sample.jsonl` holds 32 examples (the minimum Amazon Bedr
 `data/support_test.jsonl` holds 6 more examples that are **never used in training**.
 They show what the trained model does. Six questions are too few to measure how good it is.
 
+### Results of the demo
+
+These come from an actual training run in this repository (SmolLM2 135M, LoRA, laptop
+CPU, about one minute), not from illustrations.
+
+<table>
+<tr>
+<td><img src="docs/images/loss_curve.png" alt="Loss curve"/></td>
+<td><img src="docs/images/eval_comparison.png" alt="Base vs fine tuned"/></td>
+</tr>
+</table>
+
+On questions the model **never saw during training**, exact match went from 1 of 6 to
+3 of 6 and token F1 from 0.26 to 0.61, while only **1.35 % of the weights** were trained.
+
+**This is a demo, not a measurement.** With six questions the 95% interval of the tuned
+score goes from 0.19 to 0.81, and two equally good models would show a gap this big half
+of the time (McNemar test, p = 0.50). To find out whether a change to the training really
+helps, use the [public test with 3,080 questions](#measure-it-on-a-public-dataset).
+
+The same pipeline on the newer **Qwen3.5 0.8B** reaches **0.77 token F1** in under 3 minutes
+on CPU. Trained again on a GPU and asked 4,214 questions about other subjects, it lost
+nothing that could be measured. PIQA stayed the same, within about half a point, and ARC
+Easy went up by 3 points:
+
+<table>
+<tr>
+<td><img src="docs/images/model_comparison.png" alt="Model comparison"/></td>
+<td><img src="docs/images/benchmark_forgetting.png" alt="Forgetting check"/></td>
+</tr>
+</table>
+
+A second stage, **DPO preference tuning**, then teaches the model which of two answers is
+better. On 8 held out pairs it pushed bad answers down a little (minus 0.26 log
+probability) and left good ones in place. The SFT model already ranked 7 of the 8 pairs
+correctly by implicit reward, and so did the DPO model, so this run shows the direction of
+the training and not a better ranking:
+
+<p align="center"><img src="docs/images/dpo_idea.png" alt="What DPO did" width="560"/></p>
+
 ## Project layout
 
 ```
@@ -300,14 +328,15 @@ make test-all     # everything, including end to end training (about a minute)
 
 | Test layer | Count | What it proves |
 |---|---|---|
-| Unit and edge case | 107 | Each function handles normal and messy input |
+| Unit and edge case | 135 | Each function handles normal and messy input |
 | Property based (Hypothesis) | 7 | Rules that must hold for *any* input, checked on hundreds of random cases |
-| Command line | 9 | The CLIs behave as a user would run them, exit codes included |
-| End to end | 21 | SFT, DPO, stacked adapters, merging, generation, evaluation, benchmarks, chat data and early stopping with a real (tiny) model, plus every open preset checked against the real architecture |
-| Static types (mypy) | 13 files | Type errors are caught before running anything |
+| Command line | 11 | The CLIs behave as a user would run them, exit codes included |
+| End to end | 23 | SFT, DPO, stacked adapters, merging, generation, evaluation, benchmarks, chat data and early stopping with a real (tiny) model, plus every open preset checked against the real architecture |
+| Static types (mypy) | 14 files | Type errors are caught before running anything |
 
-CI runs two jobs on every push. The first does lint, format, type and dataset checks
-plus the fast tests in seconds. The second installs PyTorch and runs the full pipeline with a tiny model.
+CI runs on every push. It does lint, format, type and dataset checks plus the fast tests on
+Python 3.10, 3.11 and 3.12, builds the package, and then installs PyTorch and runs the full
+pipeline with a tiny model.
 The [testing report](docs/TESTING.md) walks through all 19 bugs the tests found and
 how each one was fixed.
 
@@ -323,6 +352,15 @@ how each one was fixed.
 * Hu et al., *LoRA: Low Rank Adaptation of Large Language Models* (2021), [arXiv:2106.09685](https://arxiv.org/abs/2106.09685)
 * Dettmers et al., *QLoRA: Efficient Finetuning of Quantized LLMs* (2023), [arXiv:2305.14314](https://arxiv.org/abs/2305.14314)
 * Hugging Face [PEFT](https://github.com/huggingface/peft) and [TRL](https://github.com/huggingface/trl)
+
+## Sister projects
+
+| Project | What it answers |
+|---|---|
+| **llm-finetuning-lora** (this one) | Can a small model learn my task on one cheap GPU? |
+| [raglab](https://github.com/gabrielcampeao/raglab) | Is the answer in my documents, and is it supported? |
+| [guardrails](https://github.com/gabrielcampeao/guardrails) | How do I stop an attack while the agent runs? |
+| [feint](https://github.com/gabrielcampeao/feint) | How often does an attack on my agent work? |
 
 ## License
 
