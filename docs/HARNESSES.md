@@ -23,7 +23,7 @@ adapters directly through its `peft=` argument, so no merge step is needed.
 pip install -r requirements-eval.txt
 python -m finetune.benchmark --base Qwen/Qwen3.5-0.8B \
   --adapter outputs/qwen3.5-0.8b-support-lora \
-  --tasks arc_easy,piqa --limit 100 --save docs/benchmark_qwen3.5.json
+  --tasks arc_easy,piqa --save docs/benchmark_qwen3.5.json
 ```
 
 The default tasks are small and quick:
@@ -33,23 +33,34 @@ The default tasks are small and quick:
 | `arc_easy` | Grade school science questions, multiple choice |
 | `piqa` | Physical common sense ("how do you open a jar?"), two choices |
 
-Any task name lm-eval knows can be passed with `--tasks`.
+Any task name lm-eval knows can be passed with `--tasks`. A group such as `mmlu` prints one
+row per subject and no total. Adapters from the DPO stage are refused, because lm-eval
+would load them without the SFT adapter underneath.
 
 ### Reading the result honestly
 
-A benchmark score is an estimate, with a standard error. With 100 questions the error
-is about 5 points, so a 2 point drop means nothing. `benchmark.py` labels a change as
-`better` or `worse` only when it is larger than **two standard errors**. Anything
-smaller is reported as `same`. That way a lucky or unlucky sample doesn't get
-mistaken for a real effect.
+Both models answer the same questions, so `benchmark.py` compares them question by
+question and prints three things:
 
-Result for this repository's Qwen3.5 adapter (100 questions per task):
+* **The change** in accuracy.
+* **The 95% range of that change.** This is the part to read first. "-2 points, from -9 to
+  +5" means that a loss of 9 points is still possible.
+* **A verdict.** `better` or `worse` when the McNemar test gives p below 0.05, and
+  `unclear` for everything else. The test is a little stricter than the range, so a
+  borderline result can be `unclear` with a range that stops just beside zero.
+
+`unclear` is not good news by itself. A short run cannot see a small loss, so it comes back
+`unclear` even when the model did forget something. Only a narrow range around zero is
+evidence that little was lost, and that takes thousands of questions. This is why the
+command runs the whole test set unless you pass `--limit`.
+
+Result for this repository's Qwen3.5 adapter on both whole test sets:
 
 ![Forgetting check](images/benchmark_forgetting.png)
 
-ARC Easy went from 0.63 to 0.72 and PIQA from 0.73 to 0.71. Both are within two
-standard errors, so the verdict is **no measurable forgetting**. Details are in the
-[testing report](TESTING.md#forgetting-check).
+PIQA did not move: a loss of more than about half a point is unlikely. ARC Easy went up by
+3.3 points, and that is a real difference between these two models. What it does and does
+not mean is in the [testing report](TESTING.md#forgetting-check).
 
 ## Training frameworks: how this project compares
 

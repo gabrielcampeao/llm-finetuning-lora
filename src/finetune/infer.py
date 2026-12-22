@@ -45,6 +45,9 @@ def load_model(base: str, adapter: str | None, merge: bool = False):
         if merge:  # fold LoRA weights into the base model: no extra latency at inference
             model = model.merge_and_unload()
     model.eval()
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    tok.padding_side = "left"
     return tok, model
 
 
@@ -65,19 +68,25 @@ def stop_token_ids(tokenizer_eos: int | None, model_eos: int | list[int] | None)
 
 
 def generate(tok, model, record: dict, max_new_tokens: int = 200) -> str:
+    return generate_batch(tok, model, [record], max_new_tokens)[0]
+
+
+def generate_batch(tok, model, records: list[dict], max_new_tokens: int = 200) -> list[str]:
+    """Answer several prompts at once. Needs left padding, which load_model() sets."""
     import torch
 
-    inputs = tok(build_prompt(record), return_tensors="pt").to(model.device)
+    prompts = [build_prompt(r) for r in records]
+    inputs = tok(prompts, return_tensors="pt", padding=len(prompts) > 1).to(model.device)
     with torch.no_grad():
         out = model.generate(
             **inputs,
             max_new_tokens=max_new_tokens,
             do_sample=False,  # greedy decoding: deterministic, comparable runs
-            pad_token_id=tok.pad_token_id or tok.eos_token_id,
+            pad_token_id=tok.eos_token_id if tok.pad_token_id is None else tok.pad_token_id,
             eos_token_id=stop_token_ids(tok.eos_token_id, model.generation_config.eos_token_id),
         )
-    new_tokens = out[0][inputs["input_ids"].shape[1] :]
-    return clean_generation(tok.decode(new_tokens, skip_special_tokens=True))
+    new_tokens = out[:, inputs["input_ids"].shape[1] :]
+    return [clean_generation(t) for t in tok.batch_decode(new_tokens, skip_special_tokens=True)]
 
 
 def main() -> None:

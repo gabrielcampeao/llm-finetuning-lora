@@ -1,6 +1,9 @@
 {
   "base": {
+    "n": 6,
     "exact_match": 0.0,
+    "exact_match_low": 0.0,
+    "exact_match_high": 0.3903342879021653,
     "token_f1": 0.10727513227513226,
     "predictions": [
       "Terrible packaging, the glass arrived broken.",
@@ -12,8 +15,12 @@
     ]
   },
   "fine-tuned": {
+    "n": 6,
     "exact_match": 0.6666666666666666,
+    "exact_match_low": 0.299993315138392,
+    "exact_match_high": 0.9032285888942195,
     "token_f1": 0.7654700854700854,
+    "p_vs_base": 0.125,
     "predictions": [
       "Negative",
       "Positive",

@@ -78,8 +78,10 @@ Same data, same held out test set, CPU training:
 
 ![Model comparison](images/model_comparison.png)
 
-The bigger, newer model learns more from the same 32 examples in fewer epochs. The
-Qwen3.5 adapter also passed the forgetting check in [HARNESSES.md](HARNESSES.md).
+These scores come from 6 questions, so they show that both models run and learn, and not
+which one is better: the 95% intervals of the two tuned models (0.19 to 0.81 and 0.30 to
+0.90) overlap almost completely. The forgetting check of the Qwen3.5 adapter is in
+[HARNESSES.md](HARNESSES.md).
 
 ## Gated models
 

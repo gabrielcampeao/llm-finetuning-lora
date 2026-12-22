@@ -18,12 +18,14 @@ The project went through four layers of testing, from cheapest to most realistic
 | Static typing | Type errors across the package | `mypy` | No |
 | Real training run | That the model actually learns something useful | SmolLM2 135M on CPU, 8 epochs | No |
 
-Final numbers on 2026-12-03:
+Final numbers on 2026-12-22:
 
-* **144 tests**, all passing, plus `mypy` with no type errors
+* **176 tests**, all passing, plus `mypy` with no type errors
 * **90 % line coverage** of `src/finetune`
 * Real run: validation loss went from **3.85 to 3.55**, and on the held out test set
   exact match rose from **0.17 to 0.50** and token F1 from **0.26 to 0.61**
+* Public test, Banking77 with 3,080 questions: **0.0% to 85.5%**, against 82.8% for a
+  linear classifier on word counts
 
 ![Loss curve](images/loss_curve.png)
 
@@ -234,23 +236,67 @@ correctly. A test (`test_raw_sum_is_biased_toward_short_answers`) pins the bias 
 **Lesson.** When a metric says nothing changed, check the metric before you blame the
 model.
 
+### Bug 18. Older GPUs trained in a format they only imitate
+
+**What happened.** Bug 4 was only half fixed. `torch.cuda.is_bf16_supported()` answers
+yes on a GTX 1050 Ti, and by the same check on the free Colab T4, because torch can
+imitate bf16 there. Training ran, just slower than it had to.
+
+**How it was found.** By timing 20 training steps of SmolLM2 135M on the GTX 1050 Ti, with
+rank 16 LoRA and batches of 16 by 96 tokens.
+
+| Format | Seconds per step | Peak memory |
+|---|---|---|
+| fp32 | 0.80 | 2,879 MB |
+| fp16 | 0.79 | 2,127 MB |
+| bf16, imitated | 1.11 | 2,458 MB |
+
+**Fix.** `detect_precision()` asks torch with `including_emulation=False`, so these GPUs
+use fp16. A test runs it against a GPU that imitates bf16.
+
+### Bug 19. Qwen3.5 stopped on a GPU before the first step
+
+**What happened.** On Windows with an NVIDIA GPU, training Qwen3.5 ended with
+`ModuleNotFoundError: No module named 'triton'`. This project never asks for triton.
+
+**How it was found.** By running the quick start on a GPU. The first runs of this project
+were on a CPU, where the problem does not show up.
+
+**Why.** Recent transformers versions download faster layers ("kernels") from the Hugging
+Face Hub and run them by default. The one for the linear attention of Qwen3.5 needs triton,
+which a plain install does not bring.
+
+**Fix.** The package sets `USE_HUB_KERNELS=NO` unless you set it yourself. Results then
+depend only on the installed versions, and no code is downloaded in the middle of a run.
+With triton installed, `USE_HUB_KERNELS=YES` turns the faster layers back on.
+
 ## Forgetting check
 
 Learning a new task can make a model worse at what it already knew. The Qwen3.5 0.8B
-adapter was checked on two public benchmarks with lm-evaluation-harness, 100
-questions each:
+adapter was checked on two public benchmarks with lm-evaluation-harness, using every
+question of both test sets:
 
-| Benchmark | Base | Fine tuned | Change | Verdict |
-|---|---|---|---|---|
-| ARC Easy (science questions) | 0.63 | 0.72 | +0.09 | same |
-| PIQA (physical common sense) | 0.73 | 0.71 | -0.02 | same |
+| Benchmark | Questions | Base | Fine tuned | Change in points (95% interval) | Verdict |
+|---|---|---|---|---|---|
+| ARC Easy (science questions) | 2,376 | 0.616 | 0.649 | +3.3 (+2.5 to +4.2) | better |
+| PIQA (physical common sense) | 1,838 | 0.695 | 0.695 | +0.1 (-0.5 to +0.6) | unclear |
 
 ![Forgetting check](images/benchmark_forgetting.png)
 
-Neither change is larger than two standard errors, so the honest reading is **no
-measurable forgetting**, not "the model got smarter". With 100 questions, the margin
-of error is around 9 points. Telling noise from real change is the reason the
-verdict column exists.
+**PIQA** shows no loss, and the interval says how sure that is: a drop of more than about
+half a point is unlikely. The first version of this report used 100 questions, where the
+margin is around 9 points, so it could not have seen a loss of 5.
+
+**ARC Easy** went up, and chance does not explain it (p < 0.001). That does not mean the
+model learned science. The training data has only support messages, so a likely reason is
+that training on short answers changed how the model scores short options. This was not
+tested.
+
+Both results come from one adapter, trained once on a GTX 1050 Ti with
+`configs/qwen3.5-0.8b-lora.yaml`. The interval covers the choice of questions and not the
+luck of a training run. Training took 34 seconds and this check 45 minutes. On the six
+support questions this adapter gets 4 right, as many as the one trained on a CPU, with a
+token F1 of 0.70 instead of 0.77.
 
 ## Running the tests yourself
 
@@ -270,5 +316,6 @@ pytest -q --cov=finetune                # everything, with coverage
   real run above.
 * 4 bit QLoRA could not be tested here because it needs an NVIDIA GPU on Linux. The
   code path is guarded and fails with a clear message on other hardware.
-* Six test examples is a small sample. The numbers show the direction of the change,
-  not a precise measurement.
+* Six test examples cannot measure quality. The run above goes from 1 to 3 right answers,
+  and two equally good models would show that much half of the time (p = 0.50). Use
+  `finetune.public_data` to test on 3,080 questions.

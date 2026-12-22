@@ -83,17 +83,23 @@ def eval_comparison(results_path: Path, out: Path) -> None:
     width = 0.36
     for i, (model, color) in enumerate((("base", BLUE), ("fine-tuned", ORANGE))):
         xs = [j + (i - 0.5) * (width + 0.02) for j in range(len(metrics))]
-        vals = [res[model][k] for k, _ in metrics]
-        bars = ax.bar(xs, vals, width, color=color, label="Base model" if i == 0 else "Fine tuned")
-        for b, v in zip(bars, vals, strict=True):
-            ax.text(b.get_x() + b.get_width() / 2, v + 0.02, f"{v:.2f}", ha="center", color=INK)
+        row = res[model]
+        vals = [row[k] for k, _ in metrics]
+        ax.bar(xs, vals, width, color=color, label="Base model" if i == 0 else "Fine tuned")
+        exact, low, high = (row[f"exact_match{end}"] for end in ("", "_low", "_high"))
+        ax.errorbar(xs[0], exact, [[exact - low], [high - exact]], color=MUTED, capsize=4, lw=1)
+        for x, v, top in zip(xs, vals, (high, vals[1]), strict=True):
+            ax.text(x, top + 0.02, f"{v:.2f}", ha="center", color=INK)
     ax.set_xticks(range(len(metrics)), [m for _, m in metrics])
     ax.set_ylim(0, 1)
-    ax.set_ylabel("Score (0 to 1, higher is better)")
+    ax.set_ylabel("Score (bar: 95% interval)")
     ax.set_title(
-        "Held out test set: base vs fine tuned", loc="left", fontsize=13, fontweight="bold"
+        f"Held out test set: only {res['base']['n']} questions",
+        loc="left",
+        fontsize=13,
+        fontweight="bold",
     )
-    ax.legend(frameon=False, loc="upper left")
+    ax.legend(frameon=False, loc="upper right")
     fig.tight_layout()
     fig.savefig(out / "eval_comparison.png")
     plt.close(fig)
@@ -229,7 +235,7 @@ def model_comparison(files: dict[str, Path], out: Path) -> None:
             ax.text(b.get_x() + b.get_width() / 2, v + 0.02, f"{v:.2f}", ha="center", color=INK)
     ax.set_xticks(range(len(names)), names)
     ax.set_ylim(0, 1)
-    ax.set_ylabel("Token F1 on held out questions")
+    ax.set_ylabel(f"Token F1 on {res[names[0]]['base']['n']} held out questions")
     ax.set_title("Same data, two models", loc="left", fontsize=13, fontweight="bold")
     ax.legend(frameon=False, loc="upper left")
     fig.tight_layout()
@@ -238,35 +244,22 @@ def model_comparison(files: dict[str, Path], out: Path) -> None:
 
 
 def benchmark_chart(path: Path, out: Path) -> None:
-    """General benchmarks before and after fine tuning, with 2 standard error bars."""
+    """Change in accuracy on each public benchmark, with its 95% interval."""
     rows = json.loads(path.read_text(encoding="utf-8"))
-    fig, ax = plt.subplots(figsize=(7, 4.2))
-    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    fig, ax = plt.subplots(figsize=(7, 1.6 + 0.8 * len(rows)))
+    ax.grid(axis="x", color=GRID, linewidth=0.8)
     ax.set_axisbelow(True)
-    width = 0.36
-    for i, (key, label, color) in enumerate(
-        (("base", "Base model", BLUE), ("tuned", "Fine tuned", ORANGE))
-    ):
-        xs = [j + (i - 0.5) * (width + 0.02) for j in range(len(rows))]
-        vals = [r[key] for r in rows]
-        errs = [2 * r["stderr"] for r in rows]
-        bars = ax.bar(
-            xs,
-            vals,
-            width,
-            color=color,
-            label=label,
-            yerr=errs,
-            error_kw={"ecolor": MUTED, "capsize": 4, "linewidth": 1},
-        )
-        for b, v, e in zip(bars, vals, errs, strict=True):
-            ax.text(b.get_x() + b.get_width() / 2, v + e + 0.02, f"{v:.2f}", ha="center", color=INK)
-    labels = [r["task"] + "\n(" + r["verdict"] + ")" for r in rows]
-    ax.set_xticks(range(len(rows)), labels)
-    ax.set_ylim(0, 1)
-    ax.set_ylabel("Accuracy (error bars: 2 standard errors)")
+    ax.axvline(0, color=MUTED, linewidth=1)
+    for y, r in enumerate(rows):
+        change, low, high = (100 * r[key] for key in ("delta", "low", "high"))
+        ax.plot([low, high], [y, y], color=BLUE, linewidth=2)
+        ax.plot(change, y, "o", color=BLUE, markersize=9)
+        text = f"{change:+.1f} ({low:+.1f} to {high:+.1f})"
+        ax.text(change, y - 0.18, text, ha="center", va="bottom", color=INK)
+    ax.set_yticks(range(len(rows)), [f"{r['task']}\n{r['n']:,} questions" for r in rows])
+    ax.set_ylim(len(rows) - 0.5, -0.6)
+    ax.set_xlabel("Change in accuracy after fine tuning, in points (line: 95% interval)")
     ax.set_title("Forgetting check: general benchmarks", loc="left", fontsize=13, fontweight="bold")
-    ax.legend(frameon=False, loc="upper left", ncol=2)
     fig.tight_layout()
     fig.savefig(out / "benchmark_forgetting.png")
     plt.close(fig)

@@ -4,6 +4,35 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+* 95% intervals on every score and a paired test (McNemar) between models that answer the
+  same questions
+* `lora-public-data`: training files and the full 3,080 question test of Banking77,
+  with `configs/smollm-banking77.yaml` to train on it
+* Batched generation in `evaluate.py`, and several `--adapter` options in one run, tested
+  against the base model and against each other
+
+### Changed
+* `benchmark.py` runs the whole test set unless `--limit` is given, compares the models
+  question by question and prints the range of the change. The verdict `same` is now
+  `unclear`, because a short run cannot show that nothing was lost
+* The README and the testing report say what six questions can and cannot show
+* The forgetting check of the Qwen3.5 adapter covers all 4,214 questions of ARC Easy and PIQA
+  instead of 200
+
+### Fixed
+* GPUs that only imitate bf16, such as the GTX 10 series and the free Colab T4, now train
+  in fp16. On a GTX 1050 Ti each step had been 41 % slower
+* Training Qwen3.5 on a GPU no longer stops with `No module named 'triton'`. The faster
+  layers that transformers downloads by default are off unless `USE_HUB_KERNELS=YES`
+* A benchmark task with several answer filters was compared across different filters
+* `lora-benchmark` refuses an adapter from the DPO stage. lm-eval would load it without the
+  SFT adapter underneath and score a model nobody uses
+* The minimum version of transformers is now 5.5. Versions before 5.2 do not have Qwen3.5,
+  and before 5.5 the Gemma 4 preset could not load
+
 ## [0.7.0] 2026-12-03
 
 ### Added

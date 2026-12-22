@@ -16,7 +16,7 @@
 ![TRL](https://img.shields.io/badge/TRL-SFTTrainer-FF6F00?style=for-the-badge)
 
 ![CI](https://github.com/gabrielcampeao/llm-finetuning-lora/actions/workflows/ci.yml/badge.svg)
-![Tests](https://img.shields.io/badge/tests-144%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-176%20passing-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-90%25-brightgreen)
 ![Ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -37,11 +37,18 @@ CPU, about one minute), not from illustrations.
 </tr>
 </table>
 
-On questions the model **never saw during training**, exact match went from **0.17 to
-0.50** and token F1 from **0.26 to 0.61**, while only **1.35 % of the weights** were trained.
+On questions the model **never saw during training**, exact match went from 1 of 6 to
+3 of 6 and token F1 from 0.26 to 0.61, while only **1.35 % of the weights** were trained.
+
+**This is a demo, not a measurement.** With six questions the 95% interval of the tuned
+score goes from 0.19 to 0.81, and two equally good models would show a gap this big half
+of the time (McNemar test, p = 0.50). To find out whether a change to the training really
+helps, use the [public test with 3,080 questions](#measure-it-on-a-public-dataset).
 
 The same pipeline on the newer **Qwen3.5 0.8B** reaches **0.77 token F1** in under 3 minutes
-on CPU, with no measurable loss on general benchmarks:
+on CPU. Trained again on a GPU and asked 4,214 questions about other subjects, it lost
+nothing that could be measured. PIQA stayed the same, within about half a point, and ARC
+Easy went up by 3 points:
 
 <table>
 <tr>
@@ -51,9 +58,10 @@ on CPU, with no measurable loss on general benchmarks:
 </table>
 
 A second stage, **DPO preference tuning**, then teaches the model which of two answers is
-better. On held out pairs it pushed bad answers down (minus 0.26 log probability) while
-leaving good ones in place, ranked 7 of 8 pairs correctly by implicit reward, and kept
-the task scores intact:
+better. On 8 held out pairs it pushed bad answers down a little (minus 0.26 log
+probability) and left good ones in place. The SFT model already ranked 7 of the 8 pairs
+correctly by implicit reward, and so did the DPO model, so this run shows the direction of
+the training and not a better ranking:
 
 <p align="center"><img src="docs/images/dpo_idea.png" alt="What DPO did" width="560"/></p>
 
@@ -64,7 +72,7 @@ the task scores intact:
 | Understand fine tuning, LoRA, QLoRA and DPO from scratch | [Study guide](docs/STUDY_GUIDE.md) |
 | Run QLoRA on a free GPU | [Colab notebook](notebooks/qlora_colab.ipynb) |
 | Know *why* each decision was made | [Design decisions](docs/DESIGN.md) |
-| See how it was tested and the 17 bugs that were found | [Testing report](docs/TESTING.md) |
+| See how it was tested and the 19 bugs that were found | [Testing report](docs/TESTING.md) |
 | Compare this with how OpenAI and Anthropic fine tune | [Industry practice](docs/INDUSTRY.md) |
 | Pick a model (Qwen3.5, Gemma 4, Phi-4, SmolLM3, Llama, Mistral) | [Supported models](docs/MODELS.md) |
 | Check for forgetting, or compare with Unsloth and Axolotl | [Harnesses](docs/HARNESSES.md) |
@@ -128,10 +136,11 @@ python -m finetune.evaluate --base HuggingFaceTB/SmolLM2-135M \
   --adapter outputs/smollm-support-lora \
   --data data/support_test.jsonl --save docs/eval_results.json
 
-# 5. Check the model didn't forget general skills (optional extra)
+# 5. Check the model didn't forget general skills (optional extra, faster on a GPU;
+#    add --limit 100 for a quick look)
 pip install -r requirements-eval.txt
 python -m finetune.benchmark --base HuggingFaceTB/SmolLM2-135M \
-  --adapter outputs/smollm-support-lora --tasks arc_easy,piqa --limit 100
+  --adapter outputs/smollm-support-lora --tasks arc_easy,piqa
 
 # 6. Stage 2: DPO preference tuning on top of the SFT adapter
 python -m finetune.train_dpo --config configs/smollm-dpo.yaml
@@ -148,6 +157,37 @@ python scripts/make_figures.py outputs/smollm-support-lora/log_history.json \
 To use another model, pick a preset: `python -m finetune.models` lists them, and
 `configs/` has a ready file for each (Qwen3.5, Qwen3, SmolLM3, Phi-4 mini, Gemma 4).
 The QLoRA configs need an NVIDIA GPU on Linux, Colab or WSL2.
+
+### Measure it on a public dataset
+
+The six questions above show that the pipeline runs. They cannot tell a good recipe from a
+lucky one. [Banking77](https://huggingface.co/datasets/PolyAI/banking77) can: it has
+messages from bank customers, 77 possible intents and 3,080 test questions with one right
+answer each.
+
+```bash
+python -m finetune.public_data --out outputs/banking77 --per-intent 25
+python -m finetune.data outputs/banking77/train.jsonl --test outputs/banking77/test.jsonl
+python -m finetune.train --config configs/smollm-banking77.yaml
+python -m finetune.evaluate --base HuggingFaceTB/SmolLM2-135M \
+  --adapter outputs/smollm-banking77-lora \
+  --data outputs/banking77/test.jsonl --max-new-tokens 16 --batch-size 32
+```
+
+On a GTX 1050 Ti with 4 GB, training took 10 minutes and the test 3 and a half:
+
+| Model | Right answers | 95% interval |
+|---|---|---|
+| SmolLM2 135M, base | 0.0% | 0.0% to 0.2% |
+| SmolLM2 135M with LoRA | **85.5%** | 84.2% to 86.7% |
+| Word counts and a linear classifier (TF-IDF, SVM) | 82.8% | 81.5% to 84.1% |
+
+The base model scores zero because it does not know the names of the 77 intents. The last
+row is the fair reference: it uses no language model and trains in seconds. LoRA beats it by
+2.6 points (1.3 to 4.0), measured with one training run.
+
+Repeat `--adapter` to compare several models. Each one is tested against the base model and
+against the others, question by question.
 
 ### Installed commands
 
@@ -169,6 +209,7 @@ lora-train --config configs/smollm-cpu.yaml
 | `lora-pref-eval` | `finetune.pref_eval` |
 | `lora-benchmark` | `finetune.benchmark` |
 | `lora-models` | `finetune.models` |
+| `lora-public-data` | `finetune.public_data` |
 
 ## The example: a customer support assistant
 
@@ -183,7 +224,7 @@ policies. `data/support_sample.jsonl` holds 32 examples (the minimum Amazon Bedr
 | Extraction | "My order 77123 hasn't arrived" | `77123` |
 
 `data/support_test.jsonl` holds 6 more examples that are **never used in training**.
-They are only used to measure the result honestly.
+They show what the trained model does. Six questions are too few to measure how good it is.
 
 ## Project layout
 
@@ -191,6 +232,7 @@ They are only used to measure the result honestly.
 llm-finetuning-lora/
 ├── configs/
 │   ├── smollm-cpu.yaml        # 135M model, trains on a laptop CPU
+│   ├── smollm-banking77.yaml  # 135M model on the public dataset, for a GPU
 │   ├── qwen3.5-0.8b-lora.yaml # Qwen3.5, CPU or GPU
 │   ├── qwen3-0.6b-lora.yaml
 │   ├── smollm3-3b-qlora.yaml  # QLoRA configs for GPU
@@ -224,9 +266,10 @@ llm-finetuning-lora/
 │   ├── evaluate.py            # base vs fine tuned comparison
 │   ├── models.py              # presets for 9 current open models
 │   ├── benchmark.py           # forgetting check with lm-evaluation-harness
-│   ├── metrics.py             # exact match and token F1
+│   ├── metrics.py             # exact match, token F1, intervals and paired test
+│   ├── public_data.py         # training and test files from Banking77
 │   └── quality.py             # size, duplicate and leakage checks
-└── tests/                     # 144 tests: unit, property based, CLI, end to end
+└── tests/                     # 176 tests: unit, property based, CLI, end to end
 ```
 
 ## Features
@@ -238,10 +281,11 @@ llm-finetuning-lora/
 | Completion only loss | The model is graded on answers, not on repeating the prompt |
 | Automatic precision (bf16, fp16, fp32) | Same config runs on an A100, a free Colab T4 or a laptop CPU |
 | Early stopping with a threshold | Stops on a real plateau and keeps the best checkpoint |
-| Held out evaluation with saved predictions | Honest numbers you can inspect line by line |
+| Held out evaluation with saved predictions | Scores with a 95% interval, a paired test against the base model and every answer on file |
+| Public test set (Banking77) | 3,080 questions, enough to see a difference of 2 or 3 points between two recipes |
 | Version ranges with upper bounds | A new major library release can't silently break training |
 | Presets for 9 current open models | Correct LoRA layers for Qwen3.5's hybrid attention, Phi-4's fused layers and Gemma 4's multimodal checkpoint |
-| Forgetting check with lm-evaluation-harness | Proves the model didn't get worse at general tasks while learning yours |
+| Forgetting check with lm-evaluation-harness | Shows how much the model may have lost at general tasks while learning yours |
 | DPO preference tuning (SFT then DPO, as OpenAI recommends) | Teaches which of two answers is better; reads OpenAI's DPO file format too |
 | Length fair preference metrics | Implicit reward accuracy, so long good answers aren't scored as failures |
 | Colab notebook | QLoRA and DPO on a free T4 GPU, step by step |
@@ -264,7 +308,7 @@ make test-all     # everything, including end to end training (about a minute)
 
 CI runs two jobs on every push. The first does lint, format, type and dataset checks
 plus the fast tests in seconds. The second installs PyTorch and runs the full pipeline with a tiny model.
-The [testing report](docs/TESTING.md) walks through all 17 bugs the tests found and
+The [testing report](docs/TESTING.md) walks through all 19 bugs the tests found and
 how each one was fixed.
 
 ## Roadmap
