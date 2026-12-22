@@ -38,6 +38,7 @@ lora-eval = "finetune.evaluate:main"
 lora-pref-eval = "finetune.pref_eval:main"
 lora-benchmark = "finetune.benchmark:main"
 lora-models = "finetune.models:main"
+lora-public-data = "finetune.public_data:main"
 
 [project.urls]
 Repository = "https://github.com/gabrielcampeao/llm-finetuning-lora"

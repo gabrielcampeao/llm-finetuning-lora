@@ -5,6 +5,7 @@ Run locally with:  pytest -m integration
 """
 
 import json
+import shutil
 import sys
 
 import pytest
@@ -102,6 +103,40 @@ def test_evaluate_cli_prints_both_models(trained_adapter, capsys, monkeypatch):
     evaluate.main()
     out = capsys.readouterr().out
     assert "base" in out and "fine-tuned" in out
+
+
+def test_batched_answers_match_one_at_a_time(trained_adapter):
+    from finetune.data import load_jsonl
+    from finetune.infer import generate, generate_batch, load_model
+
+    tok, model = load_model(TINY_MODEL, str(trained_adapter))
+    records = load_jsonl("data/support_test.jsonl")
+    single = [generate(tok, model, r, 6) for r in records]
+    assert generate_batch(tok, model, records, 6) == single
+
+
+def test_evaluate_compares_several_adapters_with_the_base(trained_adapter, tmp_path, monkeypatch):
+    from finetune import evaluate
+
+    save = tmp_path / "scores.json"
+    adapter = str(trained_adapter)
+    args = ["--base", TINY_MODEL, "--adapter", adapter, "--adapter", adapter + "/"]
+    args += ["--data", "data/support_test.jsonl", "--max-new-tokens", "4", "--batch-size", "4"]
+    monkeypatch.setattr(sys, "argv", ["evaluate", *args, "--save", str(save)])
+    with pytest.raises(SystemExit, match="same name"):
+        evaluate.main()
+    copy = tmp_path / "copy"
+    shutil.copytree(trained_adapter, copy)
+    args[5] = str(copy)
+    monkeypatch.setattr(sys, "argv", ["evaluate", *args, "--save", str(save)])
+    evaluate.main()
+    results = json.loads(save.read_text(encoding="utf-8"))
+    assert list(results) == ["base", trained_adapter.name, "copy"]
+    assert results["copy"]["n"] == 6
+    assert len(results["copy"]["predictions"]) == 6
+    assert "p_vs_base" not in results["base"]
+    assert 0 <= results["copy"]["p_vs_base"] <= 1
+    assert results["copy"]["predictions"] == results[trained_adapter.name]["predictions"]
 
 
 def _train(tmp_path_factory, dataset, extra=""):

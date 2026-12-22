@@ -190,7 +190,39 @@ The notebook gives anyone a free GPU path. Since it can't run in CI, a test chec
 what can be checked: valid notebook JSON, every module it calls exists, and every
 config it writes passes the real validation.
 
-## 24. What is deliberately left out?
+## 24. Why an interval and a paired test for every score?
+
+A score of 3 out of 6 looks like 0.50, but the real accuracy could be anything from 0.19 to
+0.81. Printing the interval next to the score keeps the reader from trusting a number that
+six questions cannot support. The Wilson interval is used because it stays sensible for
+small samples and for scores near 0 or 1.
+
+To compare two models, looking at whether their intervals overlap is too strict: both
+answered the same questions, and most questions are easy or hard for both. The McNemar test
+looks only at the questions where the two disagree, so it finds smaller differences with the
+same test set.
+
+The first version of this project called a change "same" when it was smaller than two
+standard errors. That turned "we could not tell" into "nothing changed". The verdict is now
+`unclear`, and the range says how large the change could still be.
+
+## 25. Why Banking77 as the public test?
+
+* **One right answer.** The output is one of 77 fixed phrases, so exact match is a fair
+  score and no judge model is needed.
+* **Big enough.** 3,080 test questions give an interval of about 2 points to each side.
+* **Close to the example.** It is customer support, like the sample data.
+* **Small enough.** Messages have 12 words on average, so a small model trains on it
+  without a large GPU.
+
+The training file gets the same number of messages for each intent. 25 test messages also
+appear in the original training file; those are dropped from training, and the test stays
+complete so the score can be compared with other people's. The dataset version is pinned.
+
+**Known limit.** Banking77 has been public since 2020, so a base model may have seen it.
+That affects every recipe equally, so comparisons between them still hold.
+
+## 26. What is deliberately left out?
 
 * Multi GPU training (DeepSpeed, FSDP): not needed for adapters on models up to 8B.
 * Experiment tracking servers: switching `report_to` to `wandb` or `mlflow` is one line.

@@ -270,5 +270,6 @@ pytest -q --cov=finetune                # everything, with coverage
   real run above.
 * 4 bit QLoRA could not be tested here because it needs an NVIDIA GPU on Linux. The
   code path is guarded and fails with a clear message on other hardware.
-* Six test examples is a small sample. The numbers show the direction of the change,
-  not a precise measurement.
+* Six test examples cannot measure quality. The run above goes from 1 to 3 right answers,
+  and two equally good models would show that much half of the time (p = 0.50). Use
+  `finetune.public_data` to test on 3,080 questions.
