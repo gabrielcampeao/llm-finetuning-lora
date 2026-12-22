@@ -237,6 +237,9 @@ removes one of them.
   weights are from how many there are.
 * **Two sources of luck.** Each seed draws other training messages and another start. The
   interval of a change adds the noise between seeds to the noise between questions.
+* **Same speed settings for all.** Batches group messages of similar length and dropout is
+  off, because with dropout each DoRA step costs much more. On a GTX 1050 Ti these two
+  settings brought a DoRA step from 4.3 to 1.2 seconds.
 * **A reference without a language model.** Word counts with a linear classifier train in
   seconds on a CPU. A recipe that loses to that is not worth a GPU on this task.
 

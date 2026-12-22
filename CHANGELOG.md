@@ -15,6 +15,7 @@ All notable changes to this project are listed here. The format follows
   against the base model and against each other
 * `method: full` trains every weight instead of a LoRA adapter, and `lora.use_rslora` and
   `lora.use_dora` switch on two LoRA variants
+* `training.group_by_length` makes batches of similar length, so less time goes to padding
 * `lora-public-data --validation-per-intent` keeps validation messages apart from training,
   for choosing settings without looking at the test
 * `scripts/compare_recipes.py` compares seven recipes on Banking77 with five seeds each

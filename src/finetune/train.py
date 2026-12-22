@@ -194,6 +194,7 @@ def main() -> None:
         bf16=precision == "bf16",
         fp16=precision == "fp16",
         max_length=cfg.max_seq_length,
+        train_sampling_strategy="group_by_length" if t.group_by_length else "random",
         completion_only_loss=True,
         report_to="none",
         seed=cfg.seed,

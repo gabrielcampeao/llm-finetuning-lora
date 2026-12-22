@@ -41,17 +41,17 @@ FULL_RATES = [2e-5, 6e-5, 2e-4, 6e-4]
 SEEDS = [1, 2, 3, 4, 5]
 T_95 = 2.776  # Student t for 5 seeds (4 degrees of freedom)
 
+# Without dropout PEFT reuses the frozen layer's output in DoRA, which makes a step faster.
+LORA = {"r": 16, "alpha": 32, "dropout": 0.0}
 BASELINE = "attention, rank 16"
 RECIPES: dict[str, dict] = {
-    BASELINE: {"lora": {"r": 16, "alpha": 32, "target_modules": ATTENTION}},
-    "attention, rank 42": {"lora": {"r": 42, "alpha": 84, "target_modules": ATTENTION}},
-    "all layers, rank 16": {"lora": {"r": 16, "alpha": 32, "target_modules": ALL_LAYERS}},
-    "all layers, rank 16, DoRA": {
-        "lora": {"r": 16, "alpha": 32, "target_modules": ALL_LAYERS, "use_dora": True}
-    },
-    "all layers, rank 128": {"lora": {"r": 128, "alpha": 32, "target_modules": ALL_LAYERS}},
+    BASELINE: {"lora": {**LORA, "target_modules": ATTENTION}},
+    "attention, rank 42": {"lora": {**LORA, "r": 42, "alpha": 84, "target_modules": ATTENTION}},
+    "all layers, rank 16": {"lora": {**LORA, "target_modules": ALL_LAYERS}},
+    "all layers, rank 16, DoRA": {"lora": {**LORA, "target_modules": ALL_LAYERS, "use_dora": True}},
+    "all layers, rank 128": {"lora": {**LORA, "r": 128, "target_modules": ALL_LAYERS}},
     "all layers, rank 128, rsLoRA": {
-        "lora": {"r": 128, "alpha": 32, "target_modules": ALL_LAYERS, "use_rslora": True}
+        "lora": {**LORA, "r": 128, "target_modules": ALL_LAYERS, "use_rslora": True}
     },
     "full training": {"method": "full"},
 }
@@ -71,6 +71,7 @@ def train_once(recipe: str, rate: float, seed: int, epochs: int) -> tuple[Path, 
             "batch_size": 16,
             "gradient_accumulation_steps": 1,
             "learning_rate": rate,
+            "group_by_length": True,
         },
         **RECIPES[recipe],
     }

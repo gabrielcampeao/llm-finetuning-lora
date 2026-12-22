@@ -295,6 +295,14 @@ def test_lora_variants_reach_the_adapter(tmp_path):
     assert (conf["use_rslora"], conf["use_dora"]) == (True, True)
 
 
+def test_batches_can_be_grouped_by_length(tmp_path):
+    import torch
+
+    out = train_with(tmp_path, "  group_by_length: true\n")
+    args = torch.load(out / "training_args.bin", weights_only=False)
+    assert args.train_sampling_strategy == "group_by_length"
+
+
 def test_full_training_saves_a_model_that_evaluation_can_load(tmp_path):
     from finetune.infer import generate, load_model
 
