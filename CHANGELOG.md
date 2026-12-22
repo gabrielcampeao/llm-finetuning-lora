@@ -13,6 +13,11 @@ All notable changes to this project are listed here. The format follows
   with `configs/smollm-banking77.yaml` to train on it
 * Batched generation in `evaluate.py`, and several `--adapter` options in one run, tested
   against the base model and against each other
+* `method: full` trains every weight instead of a LoRA adapter, and `lora.use_rslora` and
+  `lora.use_dora` switch on two LoRA variants
+* `lora-public-data --validation-per-intent` keeps validation messages apart from training,
+  for choosing settings without looking at the test
+* `scripts/compare_recipes.py` compares seven recipes on Banking77 with five seeds each
 
 ### Changed
 * `benchmark.py` runs the whole test set unless `--limit` is given, compares the models
